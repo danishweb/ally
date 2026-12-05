@@ -1,7 +1,6 @@
 """Frozen core API (see docs/INTERFACES.md, "Inside the server").
 
-Stubs only. Subhendu fills these in. Do not rename functions or change shapes
-without telling both owners.
+Do not rename functions or change shapes without telling both owners.
 
 Core calls are synchronous, except run_summary(). Callbacks are plain
 functions and must not block.
@@ -9,12 +8,14 @@ functions and must not block.
 
 from typing import Any, Callable
 
+from server.core import engine
+
 # ---- Live session <-> core -------------------------------------------------
 
 
 def get_session_setup(pack_id: str) -> dict[str, Any]:
     """Return {instruction, tools, greeting}. Each tool has behavior BLOCKING."""
-    raise NotImplementedError
+    return engine.session_setup(pack_id)
 
 
 def run_tool(name: str, args: dict[str, Any], call_id: str) -> dict[str, Any]:
@@ -42,7 +43,7 @@ def set_voice_active(active: bool) -> None:
 
 def list_packs() -> list[dict[str, Any]]:
     """Return [{id, title}]."""
-    raise NotImplementedError
+    return engine.list_packs()
 
 
 def switch_pack(pack_id: str) -> dict[str, Any]:
