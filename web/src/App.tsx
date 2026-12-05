@@ -95,14 +95,23 @@ export function App() {
     wantPtt.current = true;
     if (!mode && !(await start('ptt'))) { wantPtt.current = false; return; }
     if (!wantPtt.current) return; // released while the mic was starting
+    if (session?.state === 'live') beginHold(); // otherwise the effect below starts it once live
+  };
+  const beginHold = () => {
     gate.current.held = true; setHeld(true);
     send({ type: 'ptt_down' });
   };
+  // First press starts the session; audio before 'live' is dropped by the server, so hold begins on live.
+  useEffect(() => {
+    if (session?.state === 'live' && wantPtt.current && !gate.current.held) beginHold();
+  }, [session]); // eslint-disable-line react-hooks/exhaustive-deps
   const pttUp = () => {
     wantPtt.current = false;
     if (!gate.current.held) return;
     gate.current.held = false; setHeld(false);
     send({ type: 'ptt_up' });
+    // Audio just stops on release; tell Live the stream ended so it answers now (server maps this to audio_stream_end).
+    send({ type: 'audio_pause' });
   };
   const ptt = useRef({ pttDown, pttUp });
   ptt.current = { pttDown, pttUp };
@@ -176,11 +185,12 @@ export function App() {
           <button
             type="button" className={`ib${held ? ' on' : ''}`} aria-pressed={held} aria-label="Hold to talk" title="Hold to talk (or hold Space)"
             disabled={mode === 'open'}
-            onPointerDown={() => void pttDown()} onPointerUp={pttUp} onPointerLeave={pttUp} onPointerCancel={pttUp}
+            onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); void pttDown(); }}
+            onPointerUp={pttUp} onPointerCancel={pttUp} onContextMenu={e => e.preventDefault()}
           ><Icon d={HAND} /></button>
           <input
             value={typed} onChange={e => setTyped(e.target.value)} aria-label="Type a line"
-            placeholder={held ? 'Listening while you hold…' : live ? (muted ? 'Muted — type or unmute' : 'Listening… or type') : 'Ask Ally'}
+            placeholder={held ? 'Listening while you hold…' : mode === 'ptt' && session?.state !== 'live' ? 'Connecting… keep holding' : mode === 'ptt' ? 'Hold the hand to talk' : live ? (muted ? 'Muted — type or unmute' : 'Listening… or type') : 'Ask Ally'}
           />
           {live && mode === 'open' && (
             <button type="button" className={`ib${muted ? ' on' : ''}`} onClick={toggleMute} aria-pressed={muted} aria-label={muted ? 'Unmute' : 'Mute'} title={muted ? 'Unmute' : 'Mute'}>
