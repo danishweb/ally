@@ -165,11 +165,11 @@ class Hub:
             if socket is self.mic_holder:
                 await self.live.pause_audio()
         elif kind == "reset_demo":
-            if not self._allowed(socket):
-                await self._deny(socket)
-                return
-            await self.broadcast(self.core.reset_demo())
-            await self.broadcast(self.core.get_drafts())
+            # Removed: the state lives in Firestore and is never reseeded.
+            await self._send(
+                socket,
+                {"type": "error", "code": "reset_removed", "message": "Reset is turned off."},
+            )
         elif kind == "approve_draft":
             await self.broadcast(self.core.approve_draft(str(msg.get("draft_id", ""))))
         elif kind == "dismiss_draft":

@@ -17,13 +17,13 @@ else:
 
 from server.relay.hub import Hub
 
-# STORE=firestore: keep the core's memory store and copy every save to
-# Firestore in the background. Memory stays the source for reads.
+# STORE=firestore: Firestore is the source of truth for the core's state.
+# Every core call reloads from it; every change is written to it.
 if os.environ.get("STORE") == "firestore" and os.environ.get("FAKE_CORE") != "1":
     from server.core import engine
-    from server.store import firestore
+    from server.store import firestore_state
 
-    engine.STORE = firestore.Mirror(engine.STORE)
+    firestore_state.install(engine, core)
 
 log = logging.getLogger("ally")
 logging.basicConfig(level=logging.INFO)
