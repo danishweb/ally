@@ -35,8 +35,8 @@ from server.store import firestore as fs
 log = logging.getLogger("ally.store.state")
 _readers = ThreadPoolExecutor(max_workers=4, thread_name_prefix="firestore-read")
 
-SEQ = "_seq"  # entity position, so the board keeps its row order
-AT_NS = "_at_ns"  # event write time, so events keep their order
+SEQ = "_seq"  # entity position, so the board keeps its row sequence
+AT_NS = "_at_ns"  # event write time, so events keep their sequence
 
 
 def _plain(value: Any) -> Any:

@@ -93,12 +93,11 @@ def demo():
     drop_pack("demo")
 
 
-def test_session_setup_returns_seven_blocking_tools():
+def test_session_setup_returns_every_tool_blocking():
     assert list_packs()
-    pack = next(item for item in PACKS.values() if len(item["tools"]) == 7)
+    pack = next(iter(PACKS.values()))
     setup = get_session_setup(pack["id"])
-    assert len(pack["tools"]) == 7
-    assert len(setup["tools"]) == 7
+    assert len(setup["tools"]) == len(pack["tools"])
     assert {tool["name"] for tool in setup["tools"]} == {tool["name"] for tool in pack["tools"]}
     assert all(tool["behavior"] == "BLOCKING" for tool in setup["tools"])
     assert setup["greeting"] == pack["live"]["greeting"]
@@ -114,7 +113,7 @@ def test_session_setup_returns_seven_blocking_tools():
         types.FunctionDeclaration(**tool)
 
 
-def test_enum_ids_come_from_seed():
+def test_known_ids_come_from_seed_not_a_fixed_enum():
     for pack in PACKS.values():
         _enum_ids(pack)
 
@@ -126,13 +125,16 @@ def _enum_ids(pack):
         for pname, spec in (tool.get("params") or {}).items():
             if "enum_from" not in spec:
                 continue
-            enum = by_name[tool["name"]]["parameters"]["properties"][pname]["enum"]
+            # Items can be added mid-session, so the schema has no frozen enum;
+            # the ids are listed in the instruction instead.
+            assert "enum" not in by_name[tool["name"]]["parameters"]["properties"][pname]
             kind, type_name = spec["enum_from"].split(".", 1)
             if kind == "resources":
                 expected = [str(item["id"]) for item in pack["seed"]["resources"] if item["type"] == type_name]
             else:
                 expected = [str(item["id"]) for item in pack["seed"]["entities"] if item["type"] == type_name]
-            assert enum == expected
+            for ident in expected:
+                assert ident in setup["instruction"]
 
 
 def test_seed_minutes_become_datetimes():

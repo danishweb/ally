@@ -27,6 +27,7 @@ PRIMITIVES = {
     "adjust_quantity": ["resource_type", "id", "mode", "amount", "reason"],
     "flag": ["type", "id", "reason"],
     "create_entity": ["type", "fields"],
+    "create_resource": ["resource_type", "name", "quantity"],
     "draft_message": ["recipient", "purpose", "body"],
 }
 ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -137,6 +138,8 @@ def _tools(raw: dict[str, Any], source: str, entities: dict, resources: dict) ->
             enum_from = spec.get("enum_from")
             if enum_from:
                 _enum_from(source, f"tools.{name}.params.{pname}.enum_from", enum_from, entities, resources)
+        if any(str(key).startswith("fields.") for key in covered):
+            covered.add("fields")
         missing = [arg for arg in PRIMITIVES[primitive] if arg not in covered]
         if missing:
             _fail(source, f"tools.{name}.{missing[0]}")

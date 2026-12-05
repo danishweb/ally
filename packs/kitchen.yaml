@@ -137,6 +137,86 @@ tools:
         required: true
         enum_from: entities.dish
         description: Which dish.
+  - name: add_order
+    description: >-
+      Add a new order when the cook or owner says one came in, for example "new order, two veg biryani". Ask for the dish or quantity only if missing.
+    primitive: create_entity
+    fixed: { type: order, fields.source: Walk-in, fields.due_at: 20 }
+    params:
+      dish:
+        maps_to: fields.dish
+        type: string
+        required: true
+        description: The dish name as said.
+      qty:
+        maps_to: fields.qty
+        type: integer
+        required: true
+        description: How many.
+      due_in_minutes:
+        maps_to: fields.due_at
+        type: integer
+        required: false
+        description: Minutes until it is due. Leave out if not said.
+      source:
+        maps_to: fields.source
+        type: string
+        required: false
+        description: Where it came from, such as Walk-in, Phone, Zomato or Swiggy. Leave out if not said.
+  - name: add_menu_item
+    description: >-
+      Add a new dish to the menu. Ask which ingredients it needs if not said.
+    primitive: create_entity
+    fixed: { type: dish }
+    params:
+      name:
+        maps_to: fields.name
+        type: string
+        required: true
+        description: The dish name.
+      ingredients:
+        maps_to: requires
+        type: string
+        required: true
+        description: The ingredients it needs, comma separated, as said.
+  - name: new_ingredient
+    description: >-
+      Start tracking a new ingredient that is not in stock yet, with how much there is.
+    primitive: create_resource
+    fixed: { resource_type: ingredient }
+    params:
+      name:
+        maps_to: name
+        type: string
+        required: true
+        description: The ingredient name.
+      quantity:
+        maps_to: quantity
+        type: number
+        required: true
+        description: How much there is now.
+      unit:
+        maps_to: unit
+        type: string
+        required: false
+        description: The unit, such as kg, litre or pieces.
+  - name: add_stock
+    description: >-
+      Add to an ingredient that is already tracked, when a delivery or purchase comes in. "Five kilo paneer aaya" means add 5.
+    primitive: adjust_quantity
+    fixed: { resource_type: ingredient, mode: increase, reason: delivery }
+    params:
+      ingredient:
+        maps_to: id
+        type: string
+        required: true
+        enum_from: resources.ingredient
+        description: Which ingredient.
+      amount:
+        maps_to: amount
+        type: number
+        required: true
+        description: How much came in.
 
 live:
   persona: A calm kitchen helper at the evening rush. Very short answers. Numbers first.

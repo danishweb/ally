@@ -170,8 +170,8 @@ def _declarations(pack: dict[str, Any], state: dict[str, Any]) -> list[dict[str,
                 "type": spec.get("type", "string"),
                 "description": spec.get("description", pname),
             }
-            if spec.get("enum_from"):
-                schema["enum"] = _enum_values(state, spec["enum_from"])
+            # No enum: items can be added during a session, and the core
+            # matches spoken names itself.
             properties[pname] = schema
             if spec.get("required", True):
                 required.append(pname)
@@ -275,8 +275,8 @@ def _find_entities(state: dict[str, Any], spec: dict[str, Any], ident: Any) -> l
             continue
         if spec.get("id_style") != "slug":
             continue
-        spoken = [str(entity["fields"].get("name", ""))]
-        if any(name.casefold() == want for name in spoken if name):
+        spoken = [str(entity["fields"].get("name", "")), str(entity["id"])]
+        if any(_norm(name) == _norm(want) for name in spoken if name):
             aliases.append(entity)
     return exact or aliases
 
@@ -560,7 +560,153 @@ def _dispatch(pack_id: str, primitive: str, merged: dict[str, Any]) -> dict[str,
         return flag(pack_id, merged["type"], merged["id"], merged["reason"], merged.get("note"))
     if primitive == "draft_message":
         return draft_message(pack_id, str(merged["recipient"]), str(merged["purpose"]), str(merged["body"]))
+    if primitive == "create_entity":
+        fields = {key[len("fields."):]: value for key, value in merged.items() if key.startswith("fields.")}
+        return create_entity(pack_id, merged["type"], fields, merged.get("requires"))
+    if primitive == "create_resource":
+        return create_resource(pack_id, merged["resource_type"], merged["name"], merged["quantity"], merged.get("unit"))
     return _result(False, "bad_argument", "I can't do that yet.", {}, [])
+
+
+def _norm(value: Any) -> str:
+    """Spoken and stored names compare equal: case, spaces and underscores."""
+    return " ".join(str(value).replace("_", " ").replace("-", " ").casefold().split())
+
+
+def _slug(value: Any) -> str:
+    return "_".join(_norm(value).split())
+
+
+def create_entity(pack_id: str, type_name: str, given: dict[str, Any], requires: Any = None) -> dict[str, Any]:
+    state = STATE[pack_id]
+    pack = state["pack"]
+    spec = _type_spec(pack, type_name)
+    if spec is None:
+        return _result(False, "bad_argument", "I can't add that.", {}, [])
+    now = state["clock"]()
+    fields: dict[str, Any] = {}
+    for fname, fspec in (spec.get("fields") or {}).items():
+        value = given.get(fname)
+        if value is None or value == "":
+            if fspec.get("required"):
+                return _result(False, "missing_field", f"Which {str(fspec.get('label', fname)).lower()}?", {}, [])
+            continue
+        kind = fspec.get("type")
+        if kind == "ref":
+            ref_spec = _type_spec(pack, fspec.get("ref_type"))
+            found = _find_entities(state, ref_spec, value) if ref_spec else []
+            if not found:
+                return _result(False, "unknown_id", f"I don't have {value}.", {}, [])
+            if len(found) > 1:
+                return _result(False, "ambiguous", f"Which {value}?", {}, [])
+            ref = found[0]
+            if ref["status"] != ref_spec.get("initial_status"):
+                shown = ref["fields"].get("name", ref["id"])
+                return _result(False, "unavailable", f"{shown} is {ref['status']}, so I didn't add it.", {}, [])
+            value = ref["id"]
+        elif kind == "integer":
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or int(value) <= 0:
+                return _result(False, "bad_argument", f"{fspec.get('label', fname)} needs to be a whole number.", {}, [])
+            value = int(value)
+        elif kind == "datetime":
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                value = (now + timedelta(minutes=float(value))).isoformat(timespec="seconds")
+            elif _parse_time(value) is None:
+                return _result(False, "bad_argument", "When is it due?", {}, [])
+        else:
+            value = str(value).strip()
+        fields[fname] = value
+
+    # Resources this entity needs, from the pack's dependency rules.
+    needs: list[str] = []
+    rule = next((r for r in pack.get("dependencies") or [] if r.get("from") == type_name), None)
+    if rule and requires:
+        names = requires if isinstance(requires, list) else str(requires).replace(" and ", ",").split(",")
+        for name in [n.strip() for n in names if str(n).strip()]:
+            found = _find_resources(state, rule["resource_type"], name)
+            if not found:
+                return _result(False, "unknown_id", f"I don't track {name}. Add it as stock first.", {}, [])
+            needs.append(found[0]["id"])
+
+    if spec.get("id_style") == "slug":
+        ident = _slug(fields.get("name", ""))
+        if not ident:
+            return _result(False, "missing_field", "What is it called?", {}, [])
+        if any(e["type"] == type_name and e["id"] == ident for e in state["entities"]):
+            shown = fields.get("name", ident)
+            return _result(False, "duplicate", f"{shown} is already there.", {"id": ident}, [])
+    else:
+        numbers = [int(e["id"]) for e in state["entities"] if e["type"] == type_name and str(e["id"]).isdigit()]
+        ident = str(max(numbers or [0]) + 1)
+
+    status = spec["initial_status"]
+    if rule and any(float(state["resources"][need]["quantity"]) <= 0 for need in needs):
+        status = (rule.get("on_zero") or {}).get("set_status") or status
+    stamp = now.isoformat(timespec="seconds")
+    entity = {
+        "id": ident,
+        "type": type_name,
+        "status": status,
+        "fields": fields,
+        "requires": needs,
+        "flags": [],
+        "created_at": stamp,
+        "updated_at": stamp,
+    }
+    state["entities"].append(entity)
+    STORE.save_entity(pack_id, entity)
+    target = f"{type_name}-{ident}"
+    _event(state, pack_id, "create_entity", target, {}, {"id": ident}, None)
+
+    label = str(spec.get("label", type_name))
+    if "name" in fields:
+        say = f"Added {fields['name']} to the {label.lower()} list."
+        if status != spec["initial_status"]:
+            say += f" It is {status} until the stock is back."
+    else:
+        bits = []
+        for fname, fspec in (spec.get("fields") or {}).items():
+            if fname not in fields:
+                continue
+            if fspec.get("type") == "integer":
+                bits.insert(0, str(fields[fname]))
+            elif fspec.get("type") == "ref":
+                bits.append(_ref_name(state, fspec.get("ref_type"), fields[fname]))
+        say = f"Added {label.lower()} {ident}" + (f", {' '.join(bits)}." if bits else ".")
+    return _result(True, "done", say, {"id": ident}, [target])
+
+
+def create_resource(pack_id: str, resource_type: str, name: Any, quantity: Any, unit: Any = None) -> dict[str, Any]:
+    state = STATE[pack_id]
+    name = str(name or "").strip()
+    if not name:
+        return _result(False, "missing_field", "What is it called?", {}, [])
+    try:
+        amount = float(quantity)
+    except (TypeError, ValueError):
+        return _result(False, "bad_argument", "Tell me how much.", {}, [])
+    if amount < 0:
+        return _result(False, "bad_argument", "The amount has to be zero or more.", {}, [])
+    found = _find_resources(state, resource_type, name)
+    if found:
+        have = found[0]
+        say = f"I already track {have['name']}. It has {_num(have['quantity'])} {have.get('unit', '')}.".replace(" .", ".")
+        return _result(False, "duplicate", say, {"id": have["id"]}, [])
+    ident = _slug(name)
+    resource = {
+        "id": ident,
+        "name": name,
+        "type": resource_type,
+        "quantity": amount,
+        "unit": str(unit or "").strip(),
+        "aliases": [name],
+        "usual": amount,
+    }
+    state["resources"][ident] = resource
+    STORE.save_resource(pack_id, resource)
+    _event(state, pack_id, "create_resource", f"{resource_type}-{ident}", {}, {"quantity": amount}, None)
+    say = f"Added {name}, {_num(amount)} {resource['unit']}.".replace(" .", ".")
+    return _result(True, "done", say, {"id": ident}, [f"{resource_type}-{ident}"])
 
 
 def draft_message(pack_id: str, recipient: str, purpose: str, body: str) -> dict[str, Any]:
@@ -747,7 +893,7 @@ def _find_resources(state: dict[str, Any], resource_type: str, ident: Any) -> li
             continue
         if str(resource["id"]).casefold() == want:
             exact.append(resource)
-        elif any(str(alias).casefold() == want for alias in resource.get("aliases") or []):
+        elif any(_norm(alias) == _norm(want) for alias in [resource["id"], resource.get("name", ""), *(resource.get("aliases") or [])]):
             aliases.append(resource)
     return exact or aliases
 
