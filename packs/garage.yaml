@@ -1,0 +1,161 @@
+id: garage
+title: Two-Wheeler Garage
+banner: Demo data
+
+entity_types:
+  - name: job_card
+    label: Job card
+    id_style: number
+    fields:
+      vehicle: { type: string, label: Vehicle, required: true }
+      work: { type: string, label: Work, required: true }
+      due_at: { type: datetime, label: Due, required: false }
+    statuses: [waiting, in_progress, done]
+    initial_status: waiting
+    transitions:
+      waiting: [in_progress, done]
+      in_progress: [done]
+      done: []
+    needs_stock: []
+    sort: due_at
+
+resource_types:
+  - name: part
+    label: Part
+    fields: {}
+
+dependencies:
+  - from: job_card
+    resource_type: part
+    on_zero:
+      flag: blocked
+
+tools:
+  - name: get_open_jobs
+    description: List open job cards, most urgent first. Use to find a job number from a vehicle name.
+    primitive: list_entities
+    fixed: { type: job_card, status_in: [waiting, in_progress] }
+  - name: close_job
+    description: Mark a job done when the mechanic says the work is finished.
+    primitive: set_status
+    fixed: { type: job_card, status: done }
+    params:
+      job_number:
+        maps_to: id
+        type: integer
+        required: true
+        description: The job card number from get_open_jobs.
+  - name: use_part
+    description: Take parts out of stock when they were fitted.
+    primitive: adjust_quantity
+    fixed: { resource_type: part, mode: decrease, reason: used }
+    params:
+      part:
+        maps_to: id
+        type: string
+        required: true
+        enum_from: resources.part
+        description: Which part was fitted.
+      amount:
+        maps_to: amount
+        type: number
+        required: true
+        description: How many were used.
+  - name: request_customer_approval
+    description: Draft a short message asking the customer to approve extra work or cost. It is not sent.
+    primitive: draft_message
+    fixed: { recipient: customer, purpose: approval }
+    params:
+      body:
+        maps_to: body
+        type: string
+        required: true
+        description: The message to show the customer.
+
+live:
+  persona: A brisk workshop helper.
+  domain_words:
+    - job card
+    - gaadi
+    - brake pad
+    - badal diya
+    - service
+    - customer approval
+  greeting: Ally ready in the garage.
+
+board:
+  lists:
+    - key: jobs
+      source: { kind: entity, type: job_card, status_last: [done] }
+      title: Job cards
+      area: main
+      style: cards
+      highlight_first: Current Job
+      columns:
+        - { field: id, label: "#", slot: badge }
+        - { field: vehicle, label: Vehicle, slot: title }
+        - { field: work, label: Work, slot: meta }
+        - { field: status, label: Status, slot: status }
+      colors: { waiting: amber, in_progress: green, done: blue }
+      flag_colors: { blocked: grey }
+    - key: parts
+      source: { kind: resource, type: part }
+      title: Parts
+      area: side
+      style: rows
+      columns:
+        - { field: name, label: Name, slot: title }
+        - { field: quantity, label: Left, slot: value, text: "{quantity} {unit}" }
+
+summary:
+  prompt: >-
+    Write a short end-of-day note for a garage owner. Use only the data given.
+    The usual stock of each part is the target. Suggest reordering only the gap
+    between usual and current stock. If fewer than ten jobs were done, say the
+    data is thin and do not describe demand or trends.
+  output:
+    type: object
+    properties:
+      headline: { type: string }
+      jobs_done:
+        type: array
+        items:
+          type: object
+          properties:
+            vehicle: { type: string }
+            work: { type: string }
+          required: [vehicle, work]
+      parts_used:
+        type: array
+        items:
+          type: object
+          properties:
+            part: { type: string }
+            amount: { type: number }
+          required: [part, amount]
+      reorder:
+        type: array
+        items:
+          type: object
+          properties:
+            part: { type: string }
+            amount: { type: number }
+          required: [part, amount]
+    required: [headline, jobs_done, parts_used, reorder]
+  sections:
+    - { field: headline, title: Today }
+    - { field: jobs_done, title: Jobs done }
+    - { field: parts_used, title: Parts used }
+    - { field: reorder, title: Reorder }
+
+seed:
+  resources:
+    - { type: part, id: brake_pads, name: Brake pads, aliases: [brake pad], unit: sets, quantity: 4, low_at: 1 }
+    - { type: part, id: engine_oil, name: Engine oil, aliases: [oil], unit: litre, quantity: 6, low_at: 1 }
+    - { type: part, id: air_filter, name: Air filter, aliases: [filter], unit: pieces, quantity: 3, low_at: 1 }
+    - { type: part, id: spark_plug, name: Spark plug, aliases: [plug], unit: pieces, quantity: 5, low_at: 1 }
+    - { type: part, id: clutch_cable, name: Clutch cable, aliases: [clutch wire], unit: pieces, quantity: 1, low_at: 1 }
+  entities:
+    - { type: job_card, id: 1, vehicle: Activa MH12, work: Change brake pads, requires: [brake_pads], status: in_progress }
+    - { type: job_card, id: 2, vehicle: Splendor MH14, work: Oil change, requires: [engine_oil], status: waiting }
+    - { type: job_card, id: 3, vehicle: Pulsar MH12, work: Replace clutch cable, requires: [clutch_cable], status: waiting }
