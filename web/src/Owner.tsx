@@ -45,7 +45,7 @@ export function Owner({ pack, summary, drafts, send, onBack }: {
           <button onClick={() => send({ type: 'run_summary' })} disabled={summary?.state === 'working'}>Day so far</button>
         </div>
         <div className="orow">
-          <span className="brand">Ally</span>
+          <span className="head-line"><span className="logo" aria-hidden="true">A</span><span className="brand">Ally</span></span>
           <span className="muted">{pack?.title}</span>
         </div>
       </header>
@@ -65,7 +65,7 @@ export function Owner({ pack, summary, drafts, send, onBack }: {
             </div>
           ) : (
             <div className="actions">
-              <span className="chip c-green">{humanize(d.state)}</span>
+              <span className="chip c-green"><i />{humanize(d.state)}</span>
               {d.share_url && (
                 <a className="button primary" href={d.share_url} target="_blank" rel="noopener noreferrer">Open in WhatsApp</a>
               )}

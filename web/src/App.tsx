@@ -5,6 +5,17 @@ import { Player, startMic } from './audio';
 import { useAlly } from './socket';
 import type { SessionMsg } from './types';
 
+const Icon = ({ d }: { d: string }) => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+);
+const MIC = 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3';
+const STOP = 'M7 7h10v10H7z';
+const MUTE = 'M3 3l18 18M9 9v3a3 3 0 0 0 5.1 2.1M15 9.3V6a3 3 0 0 0-5.7-1.3M5 11a7 7 0 0 0 11.4 5.4M19 11a7 7 0 0 1-.6 2.8M12 18v3';
+const HAND = 'M8 13V5a1.5 1.5 0 0 1 3 0v6m0-7a1.5 1.5 0 0 1 3 0v7m0-5a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L3 14a1.5 1.5 0 0 1 2.5-1.6L8 15';
+const RESET = 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5';
+const USER = 'M20 21a8 8 0 0 0-16 0M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8z';
+
 const ERRORS: Record<string, string> = {
   presenter_only: 'Only the presenter can do that while Ally is live.',
 };
@@ -97,8 +108,8 @@ export function App() {
 
   const p = pill(connected, session);
   const footer = line.user || line.ally
-    ? <>{line.user && <>“{line.user}”</>}{line.user && line.ally && ' → '}{line.ally}</>
-    : activity[0]?.text ?? '';
+    ? <>{line.user && <span className="you">“{line.user}”</span>}{line.ally && <span className="ally">{line.ally}</span>}</>
+    : activity[0]?.text || <span className="muted">Press Start and talk, or type a line.</span>;
 
   if (view === 'owner') {
     return <Owner pack={pack} summary={summary} drafts={drafts} send={send} onBack={() => setView('board')} />;
@@ -109,23 +120,24 @@ export function App() {
       <header className="head">
         <div className="head-left">
           <div className="head-line">
+            <span className="logo" aria-hidden="true">A</span>
             <span className="brand">Ally</span>
             {pack && <span className="pack-chip">{pack.title}</span>}
-            <span className={`pill t-${p.tone}`}><span className="dot" />{p.label}</span>
+            <span className={`pill t-${p.tone}${p.tone === 'green' ? ' pulse' : ''}`}><span className="dot" />{p.label}</span>
           </div>
           {pack?.banner && <div className="banner">{pack.banner}</div>}
         </div>
         <div className="controls">
-          {mode ? <button className="primary" onClick={stop}>Stop</button>
-                : <button className="primary" onClick={() => void start('open')}>Start</button>}
-          {mode !== 'ptt' && <button onClick={toggleMute} disabled={mode !== 'open'} aria-pressed={muted}>{muted ? 'Unmute' : 'Mute'}</button>}
+          {mode ? <button className="primary live" onClick={stop}><Icon d={STOP} />Stop</button>
+                : <button className="primary" onClick={() => void start('open')}><Icon d={MIC} />Start</button>}
+          {mode !== 'ptt' && <button onClick={toggleMute} disabled={mode !== 'open'} aria-pressed={muted}><Icon d={muted ? MIC : MUTE} />{muted ? 'Unmute' : 'Mute'}</button>}
           <button
             className={gate.current.held ? 'held' : ''}
             disabled={mode === 'open'}
             onPointerDown={() => void pttDown()} onPointerUp={pttUp} onPointerLeave={pttUp} onPointerCancel={pttUp}
-          >Hold to talk</button>
-          <button onClick={() => send({ type: 'reset_demo' })}>Reset</button>
-          <button onClick={() => setView('owner')}>Owner</button>
+           ><Icon d={HAND} />Hold to talk</button>
+          <button className="ghost" onClick={() => send({ type: 'reset_demo' })}><Icon d={RESET} />Reset</button>
+          <button className="ghost" onClick={() => setView('owner')}><Icon d={USER} />Owner</button>
           {demo && pack && pack.available.length > 1 && (
             <select aria-label="Switch" value={pack.id} onChange={e => send({ type: 'switch_pack', pack_id: e.target.value })}>
               {pack.available.map(a => <option key={a.id} value={a.id}>{a.title}</option>)}

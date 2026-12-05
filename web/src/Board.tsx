@@ -36,7 +36,7 @@ function Timer({ v, now, chip }: { v: Cell; now: number; chip?: boolean }) {
 }
 
 function Chip({ label, color }: { label: string; color: Row['color'] }) {
-  return label ? <span className={`chip c-${color}`}>{label}</span> : null;
+  return label ? <span className={`chip c-${color}`}><i />{label}</span> : null;
 }
 
 function cls(row: Row, base: string) {
@@ -115,7 +115,7 @@ function ListView({ list, now }: { list: List; now: number }) {
         <h2>{list.highlight_first}</h2>
         <Highlight list={list} row={first} now={now} />
       </>}
-      <h2>{list.title}</h2>
+      <h2>{list.title}<span className="count">{hl ? rest.length : list.rows.length}</span></h2>
       <Rows list={list} rows={hl ? rest : list.rows} now={now} />
       {!list.rows.length && <p className="empty">—</p>}
     </section>
@@ -131,7 +131,7 @@ export function Board({ board, now }: { board: BoardMsg; now: number }) {
       <div className="main">{main.map(l => <ListView key={l.key} list={l} now={now} />)}</div>
       {side.length > 0 && (
         <aside className="side">
-          {side.map(l => <div className="panel" key={l.key}><ListView list={l} now={now} /></div>)}
+          {side.map(l => <ListView key={l.key} list={l} now={now} />)}
         </aside>
       )}
     </div>
