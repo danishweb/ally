@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About Ally</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@500&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<!-- Static content page, kept outside the React source so screen code stays free of domain words. -->
+<style>
+  :root {
+    --bg: #F4F6F1; --card: #FFFFFF; --panel: #F2F4EE; --text: #141814; --muted: #5A635A;
+    --line: rgba(20, 28, 20, .08); --primary: #003E1C; --primary-2: #0B5A2E;
+    --ok-fill: #DCFCE7; --ok-text: #14532D; --amber-fill: #FFEDE5; --amber-text: #7A3500;
+    --shadow: 0 1px 2px rgba(16, 24, 16, .05), 0 6px 24px -8px rgba(16, 24, 16, .10);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 'Geist', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  header { position: sticky; top: 0; z-index: 2; background: rgba(255,255,255,.85); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+  .bar { max-width: 860px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; gap: 10px; }
+  .logo { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; color: #fff; font: 700 17px 'Space Grotesk', sans-serif; background: linear-gradient(135deg, var(--primary-2), var(--primary)); }
+  .brand { font: 600 22px 'Space Grotesk', sans-serif; letter-spacing: -.02em; }
+  .spacer { flex: 1; }
+  a.back { color: var(--primary); font-weight: 600; text-decoration: none; }
+  main { max-width: 860px; margin: 0 auto; padding: 28px 20px 64px; }
+  h1 { font: 700 40px/1.1 'Space Grotesk', sans-serif; letter-spacing: -.03em; margin: 8px 0 6px; }
+  .lede { color: var(--muted); font-size: 19px; margin: 0 0 28px; }
+  nav.toc { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 28px; }
+  nav.toc a { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 14px; color: var(--text); text-decoration: none; box-shadow: 0 1px 2px rgba(16,24,16,.05); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 22px 24px; margin-bottom: 18px; }
+  .time { display: inline-block; font: 500 13px 'Geist Mono', monospace; background: var(--ok-fill); color: var(--ok-text); border-radius: 999px; padding: 2px 10px; }
+  h2 { font: 600 24px/1.25 'Space Grotesk', sans-serif; letter-spacing: -.02em; margin: 8px 0 14px; }
+  .stage { color: var(--muted); font-style: italic; border-left: 3px solid var(--line); padding-left: 12px; margin: 12px 0; }
+  .line { margin: 10px 0; }
+  .who { display: inline-block; min-width: 0; font: 600 12px 'Geist', sans-serif; text-transform: uppercase; letter-spacing: .08em; border-radius: 6px; padding: 2px 8px; margin-right: 8px; vertical-align: 2px; }
+  .n { background: var(--panel); color: var(--muted); }
+  .w { background: var(--amber-fill); color: var(--amber-text); }
+  .a { background: var(--ok-fill); color: var(--ok-text); }
+  .said { font-weight: 600; }
+  ol, ul { padding-left: 22px; margin: 10px 0; }
+  li { margin: 4px 0; }
+  .note { background: var(--panel); border-radius: 12px; padding: 12px 14px; color: var(--muted); font-size: 15px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-top: 1px solid var(--line); }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); border-top: 0; }
+  td:first-child { font-weight: 600; white-space: nowrap; }
+  code { font: 500 13px 'Geist Mono', monospace; background: var(--panel); border-radius: 4px; padding: 1px 5px; }
+  @media (max-width: 600px) { h1 { font-size: 32px; } section { padding: 18px; } td:first-child { white-space: normal; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <span class="logo" aria-hidden="true">A</span><span class="brand">Ally</span>
+    <span class="spacer"></span>
+    <a class="back" href="/">← Back to board</a>
+  </div>
+</header>
+
+<main>
+  <h1>Meet Ally — Your Hands-Free Alfred</h1>
+  <p class="lede">The extra pair of hands you just talk to. Demo script and architecture cheat sheet.</p>
+
+  <nav class="toc" aria-label="Sections">
+    <a href="#hook">0:00 Hook</a>
+    <a href="#act1">0:25 Act 1</a>
+    <a href="#act2">1:05 Act 2</a>
+    <a href="#act3">1:35 Act 3</a>
+    <a href="#closer">2:15 Closer</a>
+    <a href="#map">Cheat sheet</a>
+  </nav>
+
+  <section id="hook">
+    <span class="time">0:00 – 0:25</span>
+    <h2>The Hook: Why "Alfred"?</h2>
+    <p class="stage">Stand with both hands occupied — holding a pan, wrench, or tools — no touching the screen.</p>
+    <p class="line"><span class="who n">Narrator</span>Every business has moments where the person doing the real work can't touch a screen. Hands covered in oil in a kitchen. Grease in a garage. Sterile gloves in a clinic. Tools on a ladder.</p>
+    <p class="line">Software assumes you're standing still with clean fingers and free eyes. When you aren't, orders slip, stock runs out silently, and the owner only finds out what went wrong at midnight.</p>
+    <p class="line">So we built Ally — think of it as Alfred for people whose hands are busy. Not a chatbot you stop to type into, but a calm, dependable co-worker in the room: it listens in your language, tracks every job and supply under strict rules, speaks up before something goes wrong, and preps your night briefing — without ever sending anything behind your back.</p>
+  </section>
+
+  <section id="act1">
+    <span class="time">0:25 – 1:05</span>
+    <h2>Act 1: Alfred in the Heat of the Rush (Cloud Kitchen)</h2>
+    <p class="stage">Screen is live on the Kitchen Pack. Press Start once — no touching the screen after this.</p>
+    <p class="line"><span class="who w">Worker</span><span class="said">"Ally, paneer khatam."</span></p>
+    <p class="stage">Live board flips immediately: Paneer → 0, Paneer Tikka &amp; Paneer Butter Masala → Paused, pending paneer orders → Blocked.</p>
+    <p class="line"><span class="who a">Ally</span><span class="said">"Paneer is zero. Paneer Tikka and Paneer Butter Masala are paused. Orders 1 and 3 are blocked."</span></p>
+    <p class="line"><span class="who n">Narrator</span>Notice what just happened. One spoken sentence triggered a rule-enforced chain reaction on the board before Ally even finished speaking. The model didn't guess — our core engine enforced zero-floor stock, paused dependent dishes, and flagged affected orders.</p>
+    <p class="line">And like a real assistant, you don't have to wait politely for it to finish.</p>
+    <p class="line"><span class="who w">Worker</span><span class="said">"What's next?"</span></p>
+    <p class="stage">Ally starts reading the queue; worker cuts right across it mid-sentence.</p>
+    <p class="line"><span class="who w">Worker</span><span class="said">"Bas — two paneer tikka done."</span></p>
+    <p class="stage">Ally stops speaking instantly via barge-in, marks the order ready, and confirms in one short line.</p>
+  </section>
+
+  <section id="act2">
+    <span class="time">1:05 – 1:35</span>
+    <h2>Act 2: Alfred Speaks First &amp; Briefs the Boss</h2>
+    <p class="stage">Pause briefly — about 2 seconds of quiet after a turn — when Order 2 crosses its due time. Ally speaks unprompted.</p>
+    <p class="line"><span class="who a">Ally</span><span class="said">"Order 2, one Dal Makhani, is 2 minutes behind."</span></p>
+    <p class="line"><span class="who n">Narrator</span>Alfred doesn't wait to be asked when something is slipping — and it waits for a quiet gap so it never talks over you.</p>
+    <p class="line">Then at the end of the shift, the owner taps Day so far.</p>
+    <p class="stage">Switch to Owner View → tap Day so far → show structured summary + pending Draft.</p>
+    <p class="line"><span class="who n">Narrator</span>Our backend counts every real event from the day — what sold, what was wasted — and computes exact stock gaps. Gemini only explains the numbers and drafts the supplier message. And just like Alfred, it never oversteps: there is no auto-send. It prepares the draft; a human taps Approve to open WhatsApp and send.</p>
+  </section>
+
+  <section id="act3">
+    <span class="time">1:35 – 2:15</span>
+    <h2>Act 3: Not Just a Kitchen App — One Alfred, Any Trade</h2>
+    <p class="stage">Open the <code>?demo=1</code> pack switcher and switch live to Two-Wheeler Garage, or walk through the pack swap.</p>
+    <p class="line"><span class="who n">Narrator</span>Here's the secret: Ally is not a kitchen app. If you search our entire core server and frontend code for the word kitchen, paneer, dish, or order, you will find zero matches.</p>
+    <p class="line">Everything — entities, stock, dependency rules, late warnings, screen layout, and voice persona — lives in one YAML config file backed by six universal primitives:</p>
+    <ol>
+      <li>Watch what's pending</li>
+      <li>Move a job's status</li>
+      <li>Adjust stock with a zero floor</li>
+      <li>Flag delays or blockers</li>
+      <li>Create new entries</li>
+      <li>Draft messages for approval</li>
+    </ol>
+    <p class="line">Watch what happens when we swap just that one file:</p>
+    <p class="stage">Switch to Garage Pack. Ally greets in mechanic persona.</p>
+    <p class="line"><span class="who w">Mechanic</span><span class="said">"Activa ke brake pads badal diye."</span></p>
+    <p class="stage">Board updates: Job card closes, brake pad inventory drops, parts dependency updates.</p>
+    <p class="line"><span class="who n">Narrator</span>Same voice loop, same board renderer, same rule engine — zero core code changed. And that means Ally works anywhere hands are busy:</p>
+    <ul>
+      <li><strong>PG / Hostel Warden on a ladder:</strong> "Geyser fixed in room 4, used one thermostat coil." → closes the ticket, deducts spares, drafts the tenant update.</li>
+      <li><strong>Clinic / Lab Bench in sterile gloves:</strong> "Used two vials of reagent, batch 7 ready for review." → tracks consumables, blocks tests when a reagent hits zero, flags overdue samples.</li>
+      <li><strong>Solo Creator / Maker Studio (your personal Alfred):</strong> "Shot B finished, battery B is dead, draft an email to the client for tomorrow's cut." → tracks tasks, gear, deadlines, and drafts outreach for your approval.</li>
+    </ul>
+  </section>
+
+  <section id="closer">
+    <span class="time">2:15 – 2:30</span>
+    <h2>The Closer (Anticipating the Judge Question)</h2>
+    <p class="line"><span class="who n">Narrator</span>If you're wondering, "Isn't this just a voice chat app?" — a chatbot talks. Alfred acts under rules.</p>
+    <p class="line">Ally connects real-time Gemini Live voice and barge-in to a strict state machine that tracks your work, warns you unprompted when deadlines slip, keeps a real audit log, never sends a message without your tap, and steps into a completely new profession with one config file.</p>
+    <p class="note">Note: Orders in today's demo are simulated. Ally — the extra pair of hands you just talk to.</p>
+  </section>
+
+  <section id="map">
+    <h2>Quick Reference: How "Alfred" Maps to the Architecture</h2>
+    <p class="note">Cheat sheet for Q&amp;A, or a one-slide backdrop.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Alfred behaviour</th><th>What happens in Ally's code</th><th>Works across any pack?</th></tr></thead>
+        <tbody>
+          <tr><td>"Knows the rules of the house"</td><td><code>run_tool</code> validates transitions, <code>needs_stock</code>, 5 s repeat guard, and zero-floor stock in core</td><td>Yes — rules read from <code>packs/&lt;id&gt;.yaml</code></td></tr>
+          <tr><td>"Speaks up before trouble hits"</td><td><code>late_rules</code> timer flags overdue entities and waits ~2 s of quiet before injecting <code>[NOTICE]</code></td><td>Yes — configured per entity <code>due_field</code></td></tr>
+          <tr><td>"Doesn't talk over you"</td><td><code>interrupted</code> clears the 24 kHz browser queue immediately; notices wait for <code>turn_complete</code></td><td>Yes — core LiveSession behaviour</td></tr>
+          <tr><td>"Prepares letters, never sends behind your back"</td><td><code>draft_message</code> saves a pending draft; only the UI Approve unlocks the <code>wa.me</code> share link</td><td>Yes — enforced by having no send primitive</td></tr>
+          <tr><td>"Memorizes the estate if the line drops"</td><td>Session resumption handle + fallback <code>state_recap()</code> into a fresh session</td><td>Yes — generated dynamically from working state</td></tr>
+          <tr><td>"Takes on a new role overnight"</td><td><code>switch_pack</code> loads another YAML (kitchen, garage, pg, clinic, studio) with zero code edits</td><td>Yes — core + React board have 0 domain words</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+</body>
+</html>

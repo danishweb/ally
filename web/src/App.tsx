@@ -14,6 +14,7 @@ const STOP = 'M7 7h10v10H7z';
 const MUTE = 'M3 3l18 18M9 9v3a3 3 0 0 0 5.1 2.1M15 9.3V6a3 3 0 0 0-5.7-1.3M5 11a7 7 0 0 0 11.4 5.4M19 11a7 7 0 0 1-.6 2.8M12 18v3';
 const HAND = 'M8 13V5a1.5 1.5 0 0 1 3 0v6m0-7a1.5 1.5 0 0 1 3 0v7m0-5a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L3 14a1.5 1.5 0 0 1 2.5-1.6L8 15';
 const RESET = 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5';
+const INFO = 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01';
 const USER = 'M20 21a8 8 0 0 0-16 0M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8z';
 
 const ERRORS: Record<string, string> = {
@@ -158,6 +159,7 @@ export function App() {
            ><Icon d={HAND} />{held ? 'Talking…' : 'Hold to talk'}</button>
           <button className="ghost" onClick={() => send({ type: 'reset_demo' })}><Icon d={RESET} />Reset</button>
           <button className="ghost" onClick={() => setView('owner')}><Icon d={USER} />Owner</button>
+          <a className="button ghost" href={`${import.meta.env.BASE_URL}about.html`}><Icon d={INFO} />About</a>
           {demo && pack && pack.available.length > 1 && (
             <select aria-label="Switch" value={pack.id} onChange={e => send({ type: 'switch_pack', pack_id: e.target.value })}>
               {pack.available.map(a => <option key={a.id} value={a.id}>{a.title}</option>)}
