@@ -32,8 +32,8 @@ button, .button, select, input {
 button:hover:not(:disabled) { box-shadow: 0 2px 8px rgba(16, 24, 16, .10); }
 button:active:not(:disabled) { transform: scale(.97); }
 button:disabled { opacity: .4; cursor: default; }
-button.ghost { background: transparent; box-shadow: none; border-color: transparent; color: var(--muted); }
-button.ghost:hover { background: var(--muted-fill); }
+button.ghost, .button.ghost { background: transparent; box-shadow: none; border-color: transparent; color: var(--muted); }
+button.ghost:hover, .button.ghost:hover { background: var(--muted-fill); }
 button.primary, .button.primary {
   background: linear-gradient(180deg, var(--primary-2), var(--primary)); color: #fff; border-color: transparent;
   padding: 10px 20px; font-weight: 600;
@@ -191,7 +191,7 @@ input { cursor: text; width: 100%; border-radius: 999px; }
   .board { grid-template-columns: 1fr; padding: 16px 16px 160px; gap: 20px; }
   .head { padding: 12px 16px; }
   .foot-line { flex-wrap: wrap; }
-  .type { width: 100%; order: 3; }
+  .type { width: 100%; }
   .highlight .title, .highlight .value { font-size: 32px; }
 }
 @media (prefers-reduced-motion: reduce) {
