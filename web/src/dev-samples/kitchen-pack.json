@@ -1,0 +1,16 @@
+{
+  "type": "pack",
+  "id": "kitchen",
+  "title": "Cloud Kitchen",
+  "banner": "Simulated orders. Not connected to Zomato or Swiggy.",
+  "available": [
+    {
+      "id": "kitchen",
+      "title": "Cloud Kitchen"
+    },
+    {
+      "id": "garage",
+      "title": "Two-Wheeler Garage"
+    }
+  ]
+}

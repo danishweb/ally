@@ -1,0 +1,12 @@
+{
+  "type": "drafts",
+  "items": [
+    {
+      "id": "d1",
+      "recipient": "supplier",
+      "purpose": "reorder",
+      "body": "Please send 3 kg paneer tomorrow morning.",
+      "state": "pending"
+    }
+  ]
+}

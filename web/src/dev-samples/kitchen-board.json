@@ -1,0 +1,423 @@
+{
+  "type": "board",
+  "rev": 2,
+  "lists": [
+    {
+      "key": "orders",
+      "title": "Orders",
+      "area": "main",
+      "style": "cards",
+      "highlight_first": "Most Urgent",
+      "columns": [
+        {
+          "key": "id",
+          "label": "#",
+          "slot": "badge"
+        },
+        {
+          "key": "dish",
+          "label": "Dish",
+          "slot": "title"
+        },
+        {
+          "key": "qty",
+          "label": "Qty",
+          "slot": "value"
+        },
+        {
+          "key": "source",
+          "label": "Source",
+          "slot": "meta"
+        },
+        {
+          "key": "due_at",
+          "label": "Due",
+          "slot": "timer",
+          "format": "countdown"
+        }
+      ],
+      "rows": [
+        {
+          "id": "2",
+          "color": "red",
+          "status": "cooking",
+          "flags": [
+            "delayed"
+          ],
+          "cells": {
+            "id": "2",
+            "dish": "Dal Makhani",
+            "qty": "x1",
+            "source": "Swiggy (simulated)",
+            "due_at": "2026-12-05T11:40:00+05:30"
+          },
+          "changed": false
+        },
+        {
+          "id": "4",
+          "color": "blue",
+          "status": "new",
+          "flags": [],
+          "cells": {
+            "id": "4",
+            "dish": "Veg Biryani",
+            "qty": "x2",
+            "source": "Zomato (simulated)",
+            "due_at": "2026-12-05T11:50:00+05:30"
+          },
+          "changed": false
+        },
+        {
+          "id": "5",
+          "color": "blue",
+          "status": "new",
+          "flags": [],
+          "cells": {
+            "id": "5",
+            "dish": "Misal Pav",
+            "qty": "x3",
+            "source": "Swiggy (simulated)",
+            "due_at": "2026-12-05T11:52:00+05:30"
+          },
+          "changed": false
+        },
+        {
+          "id": "1",
+          "color": "grey",
+          "status": "cooking",
+          "flags": [
+            "blocked"
+          ],
+          "cells": {
+            "id": "1",
+            "dish": "Paneer Tikka",
+            "qty": "x2",
+            "source": "Zomato (simulated)",
+            "due_at": "2026-12-05T11:45:00+05:30"
+          },
+          "changed": true
+        },
+        {
+          "id": "3",
+          "color": "grey",
+          "status": "new",
+          "flags": [
+            "blocked"
+          ],
+          "cells": {
+            "id": "3",
+            "dish": "Paneer Butter Masala",
+            "qty": "x1",
+            "source": "Swiggy (simulated)",
+            "due_at": "2026-12-05T11:48:00+05:30"
+          },
+          "changed": true
+        }
+      ]
+    },
+    {
+      "key": "menu",
+      "title": "Menu",
+      "area": "side",
+      "style": "rows",
+      "columns": [
+        {
+          "key": "name",
+          "label": "Name",
+          "slot": "title"
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "slot": "status"
+        }
+      ],
+      "rows": [
+        {
+          "id": "paneer_butter_masala",
+          "color": "red",
+          "status": "paused",
+          "flags": [],
+          "cells": {
+            "name": "Paneer Butter Masala",
+            "status": "paused"
+          },
+          "changed": true
+        },
+        {
+          "id": "paneer_tikka",
+          "color": "red",
+          "status": "paused",
+          "flags": [],
+          "cells": {
+            "name": "Paneer Tikka",
+            "status": "paused"
+          },
+          "changed": true
+        },
+        {
+          "id": "butter_chicken",
+          "color": "green",
+          "status": "available",
+          "flags": [],
+          "cells": {
+            "name": "Butter Chicken",
+            "status": "available"
+          },
+          "changed": false
+        },
+        {
+          "id": "chicken_biryani",
+          "color": "green",
+          "status": "available",
+          "flags": [],
+          "cells": {
+            "name": "Chicken Biryani",
+            "status": "available"
+          },
+          "changed": false
+        },
+        {
+          "id": "chole_bhature",
+          "color": "green",
+          "status": "available",
+          "flags": [],
+          "cells": {
+            "name": "Chole Bhature",
+            "status": "available"
+          },
+          "changed": false
+        },
+        {
+          "id": "dal_makhani",
+          "color": "green",
+          "status": "available",
+          "flags": [],
+          "cells": {
+            "name": "Dal Makhani",
+            "status": "available"
+          },
+          "changed": false
+        },
+        {
+          "id": "misal_pav",
+          "color": "green",
+          "status": "available",
+          "flags": [],
+          "cells": {
+            "name": "Misal Pav",
+            "status": "available"
+          },
+          "changed": false
+        },
+        {
+          "id": "pav_bhaji",
+          "color": "green",
+          "status": "available",
+          "flags": [],
+          "cells": {
+            "name": "Pav Bhaji",
+            "status": "available"
+          },
+          "changed": false
+        },
+        {
+          "id": "rajma_chawal",
+          "color": "green",
+          "status": "available",
+          "flags": [],
+          "cells": {
+            "name": "Rajma Chawal",
+            "status": "available"
+          },
+          "changed": false
+        },
+        {
+          "id": "veg_biryani",
+          "color": "green",
+          "status": "available",
+          "flags": [],
+          "cells": {
+            "name": "Veg Biryani",
+            "status": "available"
+          },
+          "changed": false
+        }
+      ]
+    },
+    {
+      "key": "stock",
+      "title": "Stock",
+      "area": "side",
+      "style": "rows",
+      "columns": [
+        {
+          "key": "name",
+          "label": "Name",
+          "slot": "title"
+        },
+        {
+          "key": "quantity",
+          "label": "Left",
+          "slot": "value"
+        }
+      ],
+      "rows": [
+        {
+          "id": "paneer",
+          "color": "red",
+          "status": "",
+          "flags": [],
+          "cells": {
+            "name": "Paneer",
+            "quantity": "0 kg"
+          },
+          "changed": true
+        },
+        {
+          "id": "matki",
+          "color": "blue",
+          "status": "",
+          "flags": [],
+          "cells": {
+            "name": "Matki",
+            "quantity": "1.5 kg"
+          },
+          "changed": false
+        },
+        {
+          "id": "butter",
+          "color": "blue",
+          "status": "",
+          "flags": [],
+          "cells": {
+            "name": "Butter",
+            "quantity": "2 kg"
+          },
+          "changed": false
+        },
+        {
+          "id": "cream",
+          "color": "blue",
+          "status": "",
+          "flags": [],
+          "cells": {
+            "name": "Cream",
+            "quantity": "2 litre"
+          },
+          "changed": false
+        },
+        {
+          "id": "rajma",
+          "color": "blue",
+          "status": "",
+          "flags": [],
+          "cells": {
+            "name": "Rajma",
+            "quantity": "2 kg"
+          },
+          "changed": false
+        },
+        {
+          "id": "chickpeas",
+          "color": "blue",
+          "status": "",
+          "flags": [],
+          "cells": {
+            "name": "Chickpeas",
+            "quantity": "3 kg"
+          },
+          "changed": false
+        },
+        {
+          "id": "urad_dal",
+          "color": "blue",
+          "status": "",
+          "flags": [],
+          "cells": {
+            "name": "Urad dal",
+            "quantity": "3 kg"
+          },
+          "changed": false
+        },
+        {
+          "id": "curd",
+          "color": "blue",
+          "status": "",
+          "flags": [],
+          "cells": {
+            "name": "Curd",
+            "quantity": "4 kg"
+          },
+          "changed": false
+        },
+        {
+          "id": "maida",
+          "color": "blue",
+          "status": "",
+          "flags": [],
+          "cells": {
+            "name": "Maida",
+            "quantity": "4 kg"
+          },
+          "changed": false
+        },
+        {
+          "id": "mixed_veg",
+          "color": "blue",
+          "status": "",
+          "flags": [],
+          "cells": {
+            "name": "Mixed veg",
+            "quantity": "4 kg"
+          },
+          "changed": false
+        },
+        {
+          "id": "chicken",
+          "color": "blue",
+          "status": "",
+          "flags": [],
+          "cells": {
+            "name": "Chicken",
+            "quantity": "5 kg"
+          },
+          "changed": false
+        },
+        {
+          "id": "tomato",
+          "color": "blue",
+          "status": "",
+          "flags": [],
+          "cells": {
+            "name": "Tomato",
+            "quantity": "6 kg"
+          },
+          "changed": false
+        },
+        {
+          "id": "rice",
+          "color": "blue",
+          "status": "",
+          "flags": [],
+          "cells": {
+            "name": "Rice",
+            "quantity": "8 kg"
+          },
+          "changed": false
+        },
+        {
+          "id": "pav",
+          "color": "blue",
+          "status": "",
+          "flags": [],
+          "cells": {
+            "name": "Pav",
+            "quantity": "40 pieces"
+          },
+          "changed": false
+        }
+      ]
+    }
+  ]
+}
