@@ -42,7 +42,10 @@ async def lifespan(_: FastAPI):
 app = FastAPI(lifespan=lifespan)
 
 
+# Cloud Run's front end reserves paths ending in "z", so /healthz only works
+# locally. /health is the same check and works on Cloud Run.
 @app.get("/healthz")
+@app.get("/health")
 def healthz() -> PlainTextResponse:
     return PlainTextResponse("ok")
 
