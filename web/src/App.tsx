@@ -20,8 +20,8 @@ const ERRORS: Record<string, string> = {
   presenter_only: 'Only the presenter can do that while Ally is live.',
 };
 
-function pill(connected: boolean, s: SessionMsg | null) {
-  if (!connected) return { label: 'Offline', tone: 'grey' };
+function pill(connected: boolean, s: SessionMsg | null, micOn: boolean) {
+  if (!connected) return micOn ? { label: 'Reconnecting…', tone: 'amber' } : { label: 'Offline', tone: 'grey' };
   if (!s) return { label: 'Connecting', tone: 'grey' };
   if (s.state === 'live') return s.you_have_mic ? { label: 'Listening', tone: 'green' } : { label: 'Live on another screen', tone: 'amber' };
   if (s.state === 'error') return { label: s.message || 'Error', tone: 'red' };
@@ -43,6 +43,8 @@ export function App() {
   const [mode, setMode] = useState<'open' | 'ptt' | null>(null);
   const [muted, setMuted] = useState(false);
   const [typed, setTyped] = useState('');
+  const [held, setHeld] = useState(false);
+  const wantPtt = useRef(false); // finger still down? (mic start is async)
   const gate = useRef({ mode: null as 'open' | 'ptt' | null, muted: false, held: false });
   const stopMic = useRef<(() => void) | null>(null);
   const demo = new URLSearchParams(location.search).has('demo');
@@ -54,8 +56,8 @@ export function App() {
   const endLocal = () => {
     stopMic.current?.(); stopMic.current = null;
     player.current.clear();
-    gate.current.held = false;
-    setMode(null); setMuted(false);
+    gate.current.held = false; wantPtt.current = false;
+    setHeld(false); setMode(null); setMuted(false);
   };
 
   // Server ended our session, or someone else holds the mic: release the mic here.
@@ -88,15 +90,33 @@ export function App() {
   };
 
   const pttDown = async () => {
-    if (!mode && !(await start('ptt'))) return;
-    gate.current.held = true;
+    if (wantPtt.current || mode === 'open') return;
+    wantPtt.current = true;
+    if (!mode && !(await start('ptt'))) { wantPtt.current = false; return; }
+    if (!wantPtt.current) return; // released while the mic was starting
+    gate.current.held = true; setHeld(true);
     send({ type: 'ptt_down' });
   };
   const pttUp = () => {
+    wantPtt.current = false;
     if (!gate.current.held) return;
-    gate.current.held = false;
+    gate.current.held = false; setHeld(false);
     send({ type: 'ptt_up' });
   };
+  const ptt = useRef({ pttDown, pttUp });
+  ptt.current = { pttDown, pttUp };
+
+  // Presenter on a laptop: hold Space to talk (not while typing).
+  useEffect(() => {
+    const typing = (e: KeyboardEvent) => e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement;
+    const down = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat || typing(e)) return;
+      e.preventDefault(); void ptt.current.pttDown();
+    };
+    const up = (e: KeyboardEvent) => { if (e.code === 'Space' && !typing(e)) { e.preventDefault(); ptt.current.pttUp(); } };
+    addEventListener('keydown', down); addEventListener('keyup', up);
+    return () => { removeEventListener('keydown', down); removeEventListener('keyup', up); };
+  }, []);
 
   const submitText = (e: React.FormEvent) => {
     e.preventDefault();
@@ -106,7 +126,7 @@ export function App() {
     setTyped('');
   };
 
-  const p = pill(connected, session);
+  const p = pill(connected, session, mode !== null);
   const footer = line.user || line.ally
     ? <>{line.user && <span className="you">“{line.user}”</span>}{line.ally && <span className="ally">{line.ally}</span>}</>
     : activity[0]?.text || <span className="muted">Press Start and talk, or type a line.</span>;
@@ -132,10 +152,10 @@ export function App() {
                 : <button className="primary" onClick={() => void start('open')}><Icon d={MIC} />Start</button>}
           {mode !== 'ptt' && <button onClick={toggleMute} disabled={mode !== 'open'} aria-pressed={muted}><Icon d={muted ? MIC : MUTE} />{muted ? 'Unmute' : 'Mute'}</button>}
           <button
-            className={gate.current.held ? 'held' : ''}
+            className={held ? 'held' : ''} aria-pressed={held} title="Or hold Space"
             disabled={mode === 'open'}
             onPointerDown={() => void pttDown()} onPointerUp={pttUp} onPointerLeave={pttUp} onPointerCancel={pttUp}
-           ><Icon d={HAND} />Hold to talk</button>
+           ><Icon d={HAND} />{held ? 'Talking…' : 'Hold to talk'}</button>
           <button className="ghost" onClick={() => send({ type: 'reset_demo' })}><Icon d={RESET} />Reset</button>
           <button className="ghost" onClick={() => setView('owner')}><Icon d={USER} />Owner</button>
           {demo && pack && pack.available.length > 1 && (
