@@ -1,0 +1,44 @@
+{
+  "type": "summary",
+  "state": "done",
+  "sections": [
+    {
+      "title": "Today",
+      "kind": "text",
+      "value": "Sample text. Paneer ran out and two dishes were paused."
+    },
+    {
+      "title": "Sold",
+      "kind": "table",
+      "value": [
+        {
+          "dish": "Dal Makhani",
+          "qty": 3
+        }
+      ]
+    },
+    {
+      "title": "Waste",
+      "kind": "table",
+      "value": [
+        {
+          "ingredient": "Urad dal",
+          "amount": 0.5,
+          "unit": "kg"
+        }
+      ]
+    },
+    {
+      "title": "Buy tomorrow",
+      "kind": "table",
+      "value": [
+        {
+          "ingredient": "Paneer",
+          "amount": 3,
+          "unit": "kg",
+          "why": "Ran out"
+        }
+      ]
+    }
+  ]
+}

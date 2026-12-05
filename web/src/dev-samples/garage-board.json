@@ -1,0 +1,151 @@
+{
+  "type": "board",
+  "rev": 1,
+  "lists": [
+    {
+      "key": "jobs",
+      "title": "Job cards",
+      "area": "main",
+      "style": "cards",
+      "highlight_first": "Current Job",
+      "columns": [
+        {
+          "key": "id",
+          "label": "#",
+          "slot": "badge"
+        },
+        {
+          "key": "vehicle",
+          "label": "Vehicle",
+          "slot": "title"
+        },
+        {
+          "key": "work",
+          "label": "Work",
+          "slot": "meta"
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "slot": "status"
+        }
+      ],
+      "rows": [
+        {
+          "id": "1",
+          "color": "green",
+          "status": "in_progress",
+          "flags": [],
+          "cells": {
+            "id": "1",
+            "vehicle": "Activa MH12",
+            "work": "Change brake pads",
+            "status": "in_progress"
+          },
+          "changed": false
+        },
+        {
+          "id": "2",
+          "color": "amber",
+          "status": "waiting",
+          "flags": [],
+          "cells": {
+            "id": "2",
+            "vehicle": "Splendor MH14",
+            "work": "Oil change",
+            "status": "waiting"
+          },
+          "changed": false
+        },
+        {
+          "id": "3",
+          "color": "amber",
+          "status": "waiting",
+          "flags": [],
+          "cells": {
+            "id": "3",
+            "vehicle": "Pulsar MH12",
+            "work": "Replace clutch cable",
+            "status": "waiting"
+          },
+          "changed": false
+        }
+      ]
+    },
+    {
+      "key": "parts",
+      "title": "Parts",
+      "area": "side",
+      "style": "rows",
+      "columns": [
+        {
+          "key": "name",
+          "label": "Name",
+          "slot": "title"
+        },
+        {
+          "key": "quantity",
+          "label": "Left",
+          "slot": "value"
+        }
+      ],
+      "rows": [
+        {
+          "id": "clutch_cable",
+          "color": "amber",
+          "status": "",
+          "flags": [],
+          "cells": {
+            "name": "Clutch cable",
+            "quantity": "1 piece"
+          },
+          "changed": false
+        },
+        {
+          "id": "air_filter",
+          "color": "blue",
+          "status": "",
+          "flags": [],
+          "cells": {
+            "name": "Air filter",
+            "quantity": "3 pieces"
+          },
+          "changed": false
+        },
+        {
+          "id": "brake_pads",
+          "color": "blue",
+          "status": "",
+          "flags": [],
+          "cells": {
+            "name": "Brake pads",
+            "quantity": "4 sets"
+          },
+          "changed": false
+        },
+        {
+          "id": "spark_plug",
+          "color": "blue",
+          "status": "",
+          "flags": [],
+          "cells": {
+            "name": "Spark plug",
+            "quantity": "5 pieces"
+          },
+          "changed": false
+        },
+        {
+          "id": "engine_oil",
+          "color": "blue",
+          "status": "",
+          "flags": [],
+          "cells": {
+            "name": "Engine oil",
+            "quantity": "6 litre"
+          },
+          "changed": false
+        }
+      ]
+    }
+  ]
+}

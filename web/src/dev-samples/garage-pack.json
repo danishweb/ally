@@ -1,0 +1,16 @@
+{
+  "type": "pack",
+  "id": "garage",
+  "title": "Two-Wheeler Garage",
+  "banner": "Demo data",
+  "available": [
+    {
+      "id": "kitchen",
+      "title": "Cloud Kitchen"
+    },
+    {
+      "id": "garage",
+      "title": "Two-Wheeler Garage"
+    }
+  ]
+}
