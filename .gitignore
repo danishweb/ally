@@ -1,0 +1,10 @@
+# Local only: planning docs and design export copied from ally_mvp
+docs/
+design-export/
+
+.env
+.venv
+node_modules
+web/dist
+__pycache__
+.DS_Store

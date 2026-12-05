@@ -1,0 +1,14 @@
+# Uploaded to Cloud Build by `gcloud run deploy --source .`
+.gcloudignore
+.git
+.gitignore
+.env
+.venv
+node_modules
+web/dist
+__pycache__
+.DS_Store
+design-export/
+# Only the sample messages are needed in the image (fake core).
+docs/*
+!docs/samples/

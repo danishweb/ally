@@ -1,0 +1,100 @@
+"""Frozen core API (see docs/INTERFACES.md, "Inside the server").
+
+Stubs only. Subhendu fills these in. Do not rename functions or change shapes
+without telling both owners.
+
+Core calls are synchronous, except run_summary(). Callbacks are plain
+functions and must not block.
+"""
+
+from typing import Any, Callable
+
+# ---- Live session <-> core -------------------------------------------------
+
+
+def get_session_setup(pack_id: str) -> dict[str, Any]:
+    """Return {instruction, tools, greeting}. Each tool has behavior BLOCKING."""
+    raise NotImplementedError
+
+
+def run_tool(name: str, args: dict[str, Any], call_id: str) -> dict[str, Any]:
+    """Return {ok, code, say, data, changed}."""
+    raise NotImplementedError
+
+
+def state_recap() -> str:
+    """Short text for a fresh session after a failed resume."""
+    raise NotImplementedError
+
+
+def on_notice(callback: Callable[[str], None]) -> None:
+    """Register a callback that receives notice text to speak."""
+    raise NotImplementedError
+
+
+def set_voice_active(active: bool) -> None:
+    """Start or stop the feed and the timer."""
+    raise NotImplementedError
+
+
+# ---- Relay <-> core --------------------------------------------------------
+
+
+def list_packs() -> list[dict[str, Any]]:
+    """Return [{id, title}]."""
+    raise NotImplementedError
+
+
+def switch_pack(pack_id: str) -> dict[str, Any]:
+    """Return a `pack` message."""
+    raise NotImplementedError
+
+
+def get_pack() -> dict[str, Any]:
+    """Return the `pack` message for the active pack."""
+    raise NotImplementedError
+
+
+def get_board() -> dict[str, Any]:
+    """Return a `board` message."""
+    raise NotImplementedError
+
+
+def get_drafts() -> dict[str, Any]:
+    """Return a `drafts` message."""
+    raise NotImplementedError
+
+
+def approve_draft(draft_id: str) -> dict[str, Any]:
+    """Return a `drafts` message."""
+    raise NotImplementedError
+
+
+def dismiss_draft(draft_id: str) -> dict[str, Any]:
+    """Return a `drafts` message."""
+    raise NotImplementedError
+
+
+async def run_summary() -> dict[str, Any]:
+    """Return a `summary` message."""
+    raise NotImplementedError
+
+
+def reset_demo() -> dict[str, Any]:
+    """Reload seed data. Return a `board` message."""
+    raise NotImplementedError
+
+
+def on_board_changed(callback: Callable[[dict[str, Any]], None]) -> None:
+    """Register a callback that receives each new `board` message."""
+    raise NotImplementedError
+
+
+def on_drafts_changed(callback: Callable[[dict[str, Any]], None]) -> None:
+    """Register a callback that receives each new `drafts` message."""
+    raise NotImplementedError
+
+
+def on_activity(callback: Callable[[dict[str, Any]], None]) -> None:
+    """Register a callback that receives each `activity` message."""
+    raise NotImplementedError
