@@ -94,9 +94,8 @@ def demo():
 
 
 def test_session_setup_returns_seven_blocking_tools():
-    listed = list_packs()
-    assert listed
-    pack = PACKS[listed[0]["id"]]
+    assert list_packs()
+    pack = next(item for item in PACKS.values() if len(item["tools"]) == 7)
     setup = get_session_setup(pack["id"])
     assert len(pack["tools"]) == 7
     assert len(setup["tools"]) == 7
@@ -116,7 +115,11 @@ def test_session_setup_returns_seven_blocking_tools():
 
 
 def test_enum_ids_come_from_seed():
-    pack = next(iter(PACKS.values()))
+    for pack in PACKS.values():
+        _enum_ids(pack)
+
+
+def _enum_ids(pack):
     setup = get_session_setup(pack["id"])
     by_name = {tool["name"]: tool for tool in setup["tools"]}
     for tool in pack["tools"]:
@@ -133,7 +136,11 @@ def test_enum_ids_come_from_seed():
 
 
 def test_seed_minutes_become_datetimes():
-    pack = next(iter(PACKS.values()))
+    for pack in list(PACKS.values()):
+        _seed_times(pack)
+
+
+def _seed_times(pack):
     reload(pack["id"], now=FIXED)
     try:
         for raw in pack["seed"]["entities"]:

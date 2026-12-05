@@ -1,6 +1,9 @@
 """Working state, read primitives, and the Live session setup."""
 
+import asyncio
 import copy
+import math
+import random
 from datetime import datetime, timedelta
 from typing import Any, Callable
 
@@ -93,6 +96,9 @@ def build_state(pack: dict[str, Any], clock: Callable[[], datetime]) -> dict[str
         "tool": None,
         "call_id": None,
         "drafts": [],
+        "noticed": set(),
+        "voice": False,
+        "rng": random.Random(0),
     }
 
 
@@ -248,6 +254,7 @@ def set_status(pack_id: str, type_name: str, ident: Any, status: str) -> dict[st
             "call_id": state.get("call_id"),
         },
     )
+    _release_flags(state, pack_id, entity)
     target = f"{type_name}-{entity['id']}"
     return _result(True, "done", f"{label} {entity['id']} is {status}.", {"id": entity["id"], "status": status}, [target])
 
@@ -490,11 +497,16 @@ def get_drafts() -> dict[str, Any]:
 
 def reset_demo() -> dict[str, Any]:
     pack_id = _active()
+    was_live = bool(STATE[pack_id].get("voice"))
     rev = STATE[pack_id]["rev"] + 1
     clock = STATE[pack_id]["clock"]
     reload(pack_id, now=clock)
-    STATE[pack_id]["rev"] = rev
-    _emit_activity(STATE[pack_id], "Reset.", "screen")
+    state = STATE[pack_id]
+    state["rev"] = rev
+    state["voice"] = was_live
+    if was_live:
+        state["job_mark"] = state["clock"]()
+    _emit_activity(state, "Reset.", "screen")
     return get_board()
 
 
@@ -540,6 +552,8 @@ def _dispatch(pack_id: str, primitive: str, merged: dict[str, Any]) -> dict[str,
         return set_status(pack_id, merged["type"], merged["id"], merged["status"])
     if primitive == "adjust_quantity":
         return adjust_quantity(pack_id, merged["resource_type"], merged["id"], merged["mode"], merged["amount"], merged["reason"])
+    if primitive == "flag":
+        return flag(pack_id, merged["type"], merged["id"], merged["reason"], merged.get("note"))
     return _result(False, "bad_argument", "I can't do that yet.", {}, [])
 
 
@@ -805,6 +819,206 @@ def _num(value: Any) -> str:
     return str(value)
 
 
+def flag(pack_id: str, type_name: str, ident: Any, reason: str, note: str | None = None) -> dict[str, Any]:
+    state = STATE[pack_id]
+    spec = _type_spec(state["pack"], type_name)
+    if spec is None or reason not in ("delayed", "blocked", "needs_approval"):
+        return _result(False, "bad_argument", "I can't mark it that way.", {}, [])
+    found = _find_entities(state, spec, ident)
+    label = spec["label"]
+    if not found:
+        return _result(False, "unknown_id", f"There is no {label} {ident}.", {}, [])
+    if len(found) > 1:
+        return _result(False, "ambiguous", "Which one?", {}, [])
+    entity = found[0]
+    if reason in entity["flags"]:
+        return _result(True, "no_change", f"{label} {entity['id']} is already marked {reason}.", {"id": entity["id"]}, [])
+    before = list(entity["flags"])
+    entity["flags"].append(reason)
+    entity["updated_at"] = state["clock"]().isoformat(timespec="seconds")
+    if note:
+        entity["fields"]["note"] = str(note)
+    STORE.save_entity(pack_id, entity)
+    target = f"{type_name}-{entity['id']}"
+    _event(state, pack_id, "flag", target, {"flags": before}, {"flags": list(entity["flags"])}, reason)
+    return _result(True, "done", f"{label} {entity['id']} is marked {reason}.", {"id": entity["id"]}, [target])
+
+
+def _release_flags(state: dict[str, Any], pack_id: str, entity: dict[str, Any]) -> None:
+    kept = [reason for reason in entity["flags"] if _flag_applies(state, entity, reason)]
+    if kept == entity["flags"]:
+        return
+    before = list(entity["flags"])
+    entity["flags"] = kept
+    STORE.save_entity(pack_id, entity)
+    _event(state, pack_id, "flag", f"{entity['type']}-{entity['id']}", {"flags": before}, {"flags": kept}, None)
+
+
+def _flag_applies(state: dict[str, Any], entity: dict[str, Any], reason: str) -> bool:
+    for rule in state["pack"].get("late_rules") or []:
+        if rule.get("type") == entity["type"] and rule.get("reason") == reason:
+            return entity["status"] in (rule.get("while_status") or [])
+    for rule in state["pack"].get("dependencies") or []:
+        also = rule.get("also_flag") or {}
+        if also.get("type") == entity["type"] and str(also.get("reason")) == reason:
+            return entity["status"] in (also.get("while_status") or [])
+    return True
+
+
+_NOTICE_CALLBACKS: list[Callable[[str], None]] = []
+_JOBS: list[asyncio.Task] = []
+
+
+def on_notice(callback: Callable[[str], None]) -> None:
+    _NOTICE_CALLBACKS.append(callback)
+
+
+def set_voice_active(active: bool) -> None:
+    state = STATE[_active()]
+    for task in _JOBS:
+        task.cancel()
+    _JOBS.clear()
+    state["voice"] = bool(active)
+    if not active:
+        return
+    state["job_mark"] = state["clock"]()
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    _JOBS.append(loop.create_task(_job_loop(15)))
+    _JOBS.append(loop.create_task(_job_loop(60)))
+
+
+async def _job_loop(seconds: int) -> None:
+    while True:
+        await asyncio.sleep(seconds)
+        poll_jobs()
+
+
+def poll_jobs() -> None:
+    state = STATE[_active()]
+    if not state.get("voice"):
+        return
+    now = state["clock"]()
+    mark = state.get("job_mark") or now
+    elapsed = (now - mark).total_seconds()
+    if elapsed < 15:
+        return
+    _check_late(state)
+    if elapsed >= 60 and state["pack"].get("feed"):
+        _check_feed(state)
+    state["job_mark"] = now
+
+
+def _check_late(state: dict[str, Any]) -> None:
+    now = state["clock"]()
+    pack_id = state["pack"]["id"]
+    changed = []
+    for rule in state["pack"].get("late_rules") or []:
+        for entity in list(state["entities"]):
+            if entity["type"] != rule.get("type") or entity["status"] not in (rule.get("while_status") or []):
+                continue
+            due = _parse_time(entity["fields"].get(rule.get("due_field")))
+            if due is None or now <= due:
+                continue
+            key = f"{entity['type']}-{entity['id']}"
+            if rule.get("reason") not in entity["flags"]:
+                result = flag(pack_id, entity["type"], entity["id"], str(rule.get("reason")))
+                if result["changed"]:
+                    changed.extend(result["changed"])
+            if key in state["noticed"]:
+                continue
+            state["noticed"].add(key)
+            late = max(1, math.ceil((now - due).total_seconds() / 60))
+            text = _fill_notice(state, str(rule.get("notice") or ""), entity, late)
+            for callback in list(_NOTICE_CALLBACKS):
+                callback(text)
+    _publish(state, changed)
+
+
+def _check_feed(state: dict[str, Any]) -> None:
+    feed = state["pack"].get("feed") or {}
+    spec = _type_spec(state["pack"], feed.get("type"))
+    if spec is None:
+        return
+    open_status = {name for name, moves in spec["transitions"].items() if moves}
+    open_count = sum(1 for entity in state["entities"] if entity["type"] == spec["name"] and entity["status"] in open_status)
+    if open_count >= int(feed.get("max_open", 8)):
+        return
+    fields = {}
+    rng = state["rng"]
+    for fname, rule in (feed.get("fields") or {}).items():
+        if "pick_entity" in rule:
+            choices = [
+                entity["id"]
+                for entity in state["entities"]
+                if entity["type"] == rule["pick_entity"] and entity["status"] == rule.get("with_status", entity["status"])
+            ]
+            if not choices:
+                return
+            fields[fname] = rng.choice(choices)
+        elif "int_range" in rule:
+            fields[fname] = rng.randint(int(rule["int_range"][0]), int(rule["int_range"][1]))
+        elif "one_of" in rule:
+            fields[fname] = rng.choice(list(rule["one_of"]))
+        elif "minutes_from_now" in rule:
+            span = rule["minutes_from_now"]
+            minutes = rng.randint(int(span[0]), int(span[1])) if isinstance(span, list) else int(span)
+            fields[fname] = (state["clock"]() + timedelta(minutes=minutes)).isoformat(timespec="seconds")
+    numbers = [int(entity["id"]) for entity in state["entities"] if entity["type"] == spec["name"] and str(entity["id"]).isdigit()]
+    now = state["clock"]().isoformat(timespec="seconds")
+    entity = {
+        "id": str(max(numbers or [0]) + 1),
+        "type": spec["name"],
+        "status": spec["initial_status"],
+        "fields": fields,
+        "requires": [],
+        "flags": [],
+        "created_at": now,
+        "updated_at": now,
+    }
+    state["entities"].append(entity)
+    pack_id = state["pack"]["id"]
+    STORE.save_entity(pack_id, entity)
+    target = f"{entity['type']}-{entity['id']}"
+    _event(state, pack_id, "create_entity", target, {}, {"id": entity["id"]}, None)
+    _publish(state, [target])
+
+
+def _publish(state: dict[str, Any], changed: list[str]) -> None:
+    if not changed:
+        return
+    state["changed"] = set(changed)
+    state["rev"] += 1
+    board = get_board()
+    for callback in list(_BOARD_CALLBACKS):
+        callback(board)
+
+
+def _fill_notice(state: dict[str, Any], template: str, entity: dict[str, Any], minutes_late: int) -> str:
+    spec = _type_spec(state["pack"], entity["type"]) or {}
+    values: dict[str, Any] = {"id": entity["id"], "minutes_late": minutes_late, "status": entity["status"]}
+    for field, value in entity["fields"].items():
+        fspec = (spec.get("fields") or {}).get(field) or {}
+        if fspec.get("type") == "ref":
+            value = _ref_name(state, fspec.get("ref_type"), value)
+        values[field] = _num(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else value
+    try:
+        return template.format(**values)
+    except (KeyError, IndexError, ValueError):
+        return template
+
+
+def _parse_time(value: Any) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        return None
+
+
 for _pack_id in list(PACKS):
     reload(_pack_id)
-ACTIVE = next(iter(PACKS), "")
+ACTIVE = next((pack_id for pack_id, pack in PACKS.items() if pack.get("feed")), next(iter(PACKS), ""))

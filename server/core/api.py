@@ -30,12 +30,12 @@ def state_recap() -> str:
 
 def on_notice(callback: Callable[[str], None]) -> None:
     """Register a callback that receives notice text to speak."""
-    raise NotImplementedError
+    engine.on_notice(callback)
 
 
 def set_voice_active(active: bool) -> None:
     """Start or stop the feed and the timer."""
-    raise NotImplementedError
+    engine.set_voice_active(active)
 
 
 # ---- Relay <-> core --------------------------------------------------------
