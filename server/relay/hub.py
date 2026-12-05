@@ -1,7 +1,9 @@
 """Relay: every connected browser, the mic holder, and message routing."""
 
 import asyncio
+import hmac
 import logging
+import os
 from typing import Any
 
 from fastapi import WebSocket
@@ -16,6 +18,7 @@ class Hub:
         self.core = core
         self.clients: set[WebSocket] = set()
         self.mic_holder: WebSocket | None = None
+        self.presenters: set[WebSocket] = set()
         self.live = LiveSession(core, self._from_live, self._audio_to_holder)
         self._queue: asyncio.Queue | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -25,6 +28,7 @@ class Hub:
     async def start(self) -> None:
         self._loop = asyncio.get_running_loop()
         self._queue = asyncio.Queue()
+        self.live.attach()
         try:
             self.core.on_board_changed(self._post)
             self.core.on_drafts_changed(self._post)
@@ -86,6 +90,8 @@ class Hub:
             if msg["state"] in ("idle", "error"):
                 self.mic_holder = None
             await self.broadcast_session(msg.get("message"))
+            if msg["state"] == "live":
+                await self.broadcast(self.core.get_board())
         else:
             await self.broadcast(msg)
 
@@ -96,18 +102,53 @@ class Hub:
 
     async def disconnect(self, socket: WebSocket) -> None:
         self.clients.discard(socket)
+        self.presenters.discard(socket)
         if socket is self.mic_holder:
             self.mic_holder = None
             await self.live.stop()
 
+    def _allowed(self, socket: WebSocket) -> bool:
+        """While a session is live, only the mic holder or a presenter."""
+        if not self.live.running or self.mic_holder is None:
+            return True
+        return socket is self.mic_holder or socket in self.presenters
+
+    async def _deny(self, socket: WebSocket) -> None:
+        await self._send(
+            socket,
+            {
+                "type": "error",
+                "code": "presenter_only",
+                "message": "Someone else has the mic. Ask the presenter.",
+            },
+        )
+
+    async def _summary(self) -> None:
+        await self.broadcast({"type": "summary", "state": "working", "sections": []})
+        try:
+            msg = await self.core.run_summary()
+        except Exception as e:
+            log.exception("summary failed")
+            msg = {"type": "summary", "state": "error", "sections": [], "message": str(e)[:200]}
+        await self.broadcast(msg)
+
     async def handle(self, socket: WebSocket, msg: dict[str, Any]) -> None:
         kind = msg.get("type")
         if kind == "hello":
+            key = os.environ.get("PRESENTER_KEY", "")
+            given = str(msg.get("presenter_key") or "")
+            if key and hmac.compare_digest(given.encode(), key.encode()):
+                self.presenters.add(socket)
+            else:
+                self.presenters.discard(socket)
             await self._send(socket, self.core.get_pack())
             await self._send(socket, self._session_msg(socket))
             await self._send(socket, self.core.get_board())
             await self._send(socket, self.core.get_drafts())
         elif kind == "start_voice":
+            if not self._allowed(socket):
+                await self._deny(socket)
+                return
             self.mic_holder = socket
             if self.live.running:
                 await self.broadcast_session()
@@ -120,6 +161,18 @@ class Hub:
         elif kind == "audio_pause":
             if socket is self.mic_holder:
                 await self.live.pause_audio()
+        elif kind == "reset_demo":
+            if not self._allowed(socket):
+                await self._deny(socket)
+                return
+            await self.broadcast(self.core.reset_demo())
+            await self.broadcast(self.core.get_drafts())
+        elif kind == "approve_draft":
+            await self.broadcast(self.core.approve_draft(str(msg.get("draft_id", ""))))
+        elif kind == "dismiss_draft":
+            await self.broadcast(self.core.dismiss_draft(str(msg.get("draft_id", ""))))
+        elif kind == "run_summary":
+            asyncio.create_task(self._summary())
         elif kind == "text_input":
             text = (msg.get("text") or "").strip()
             if text and not await self.live.send_text(text):
