@@ -113,3 +113,39 @@ def clear(pack_id: str) -> None:
 def flush(timeout: float = 10.0) -> None:
     """Wait for queued writes. For tests and shutdown only."""
     _executor.submit(lambda: None).result(timeout=timeout)
+
+
+class Mirror:
+    """Wraps the memory store: every save goes to memory first, then is
+    copied to Firestore in the background. Reads (such as `events` for the
+    summary) come from memory, so Firestore is never on the hot path."""
+
+    def __init__(self, memory: Any) -> None:
+        self._memory = memory
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._memory, name)
+
+    def save_entity(self, pack_id: str, entity: dict[str, Any]) -> None:
+        self._memory.save_entity(pack_id, entity)
+        save_entity(pack_id, entity)
+
+    def save_resource(self, pack_id: str, resource: dict[str, Any]) -> None:
+        self._memory.save_resource(pack_id, resource)
+        save_resource(pack_id, resource)
+
+    def save_draft(self, pack_id: str, draft: dict[str, Any]) -> None:
+        self._memory.save_draft(pack_id, draft)
+        save_draft(pack_id, draft)
+
+    def append_event(self, pack_id: str, event: dict[str, Any]) -> None:
+        self._memory.append_event(pack_id, event)
+        append_event(pack_id, event)
+
+    def save_summary(self, pack_id: str, date: str, summary: dict[str, Any]) -> None:
+        self._memory.save_summary(pack_id, date, summary)
+        save_summary(pack_id, date, summary)
+
+    def clear(self, pack_id: str) -> None:
+        self._memory.clear(pack_id)
+        clear(pack_id)
