@@ -92,6 +92,7 @@ def build_state(pack: dict[str, Any], clock: Callable[[], datetime]) -> dict[str
         "recent": [],
         "tool": None,
         "call_id": None,
+        "drafts": [],
     }
 
 
@@ -328,6 +329,8 @@ def _result(ok: bool, code: str, say: str, data: dict[str, Any], changed: list[s
 
 ACTIVE = ""
 _BOARD_CALLBACKS: list[Callable[[dict[str, Any]], None]] = []
+_DRAFT_CALLBACKS: list[Callable[[dict[str, Any]], None]] = []
+_ACTIVITY_CALLBACKS: list[Callable[[dict[str, Any]], None]] = []
 
 
 def _active() -> str:
@@ -430,6 +433,7 @@ def _run_tool(name: str, args: dict[str, Any], call_id: str) -> dict[str, Any]:
         board = get_board()
         for callback in list(_BOARD_CALLBACKS):
             callback(board)
+        _emit_activity(state, result["say"], "voice")
     return _remember(state, call_id, key, now, result)
 
 
@@ -466,8 +470,64 @@ def on_board_changed(callback: Callable[[dict[str, Any]], None]) -> None:
     _BOARD_CALLBACKS.append(callback)
 
 
+def on_drafts_changed(callback: Callable[[dict[str, Any]], None]) -> None:
+    _DRAFT_CALLBACKS.append(callback)
+
+
+def on_activity(callback: Callable[[dict[str, Any]], None]) -> None:
+    _ACTIVITY_CALLBACKS.append(callback)
+
+
 def get_drafts() -> dict[str, Any]:
-    return {"type": "drafts", "items": []}
+    items = []
+    for draft in STATE[_active()].get("drafts") or []:
+        item = {key: draft[key] for key in ("id", "recipient", "purpose", "body", "state") if key in draft}
+        if draft.get("share_url"):
+            item["share_url"] = draft["share_url"]
+        items.append(item)
+    return {"type": "drafts", "items": items}
+
+
+def reset_demo() -> dict[str, Any]:
+    pack_id = _active()
+    rev = STATE[pack_id]["rev"] + 1
+    clock = STATE[pack_id]["clock"]
+    reload(pack_id, now=clock)
+    STATE[pack_id]["rev"] = rev
+    _emit_activity(STATE[pack_id], "Reset.", "screen")
+    return get_board()
+
+
+def state_recap() -> str:
+    state = STATE[_active()]
+    bits = []
+    for spec in state["pack"]["entity_types"]:
+        rows = [entity for entity in state["entities"] if entity["type"] == spec["name"]]
+        if not rows:
+            continue
+        counts: dict[str, int] = {}
+        for entity in rows:
+            counts[entity["status"]] = counts.get(entity["status"], 0) + 1
+        detail = ", ".join(f"{count} {status}" for status, count in counts.items())
+        bits.append(f"{len(rows)} {spec['label']}: {detail}")
+    empty = [item["name"] for item in state["resources"].values() if float(item["quantity"]) <= 0]
+    if empty:
+        bits.append("None left: " + ", ".join(empty))
+    flagged = [entity["id"] for entity in state["entities"] if entity["flags"]]
+    if flagged:
+        bits.append("Flagged: " + ", ".join(flagged))
+    return ". ".join(bits) + "."
+
+
+def _emit_activity(state: dict[str, Any], text: str, actor: str) -> None:
+    message = {
+        "type": "activity",
+        "at": state["clock"]().isoformat(timespec="seconds"),
+        "actor": actor,
+        "text": text,
+    }
+    for callback in list(_ACTIVITY_CALLBACKS):
+        callback(message)
 
 
 def _dispatch(pack_id: str, primitive: str, merged: dict[str, Any]) -> dict[str, Any]:

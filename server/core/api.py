@@ -25,7 +25,7 @@ def run_tool(name: str, args: dict[str, Any], call_id: str) -> dict[str, Any]:
 
 def state_recap() -> str:
     """Short text for a fresh session after a failed resume."""
-    raise NotImplementedError
+    return engine.state_recap()
 
 
 def on_notice(callback: Callable[[str], None]) -> None:
@@ -83,7 +83,7 @@ async def run_summary() -> dict[str, Any]:
 
 def reset_demo() -> dict[str, Any]:
     """Reload seed data. Return a `board` message."""
-    raise NotImplementedError
+    return engine.reset_demo()
 
 
 def on_board_changed(callback: Callable[[dict[str, Any]], None]) -> None:
@@ -93,9 +93,9 @@ def on_board_changed(callback: Callable[[dict[str, Any]], None]) -> None:
 
 def on_drafts_changed(callback: Callable[[dict[str, Any]], None]) -> None:
     """Register a callback that receives each new `drafts` message."""
-    raise NotImplementedError
+    engine.on_drafts_changed(callback)
 
 
 def on_activity(callback: Callable[[dict[str, Any]], None]) -> None:
     """Register a callback that receives each `activity` message."""
-    raise NotImplementedError
+    engine.on_activity(callback)
