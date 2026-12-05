@@ -23,6 +23,8 @@ REQUIRED = (
 )
 PRIMITIVES = {
     "list_entities": ["type"],
+    "list_resources": ["resource_type"],
+    "get_requirements": ["type", "id"],
     "set_status": ["type", "id", "status"],
     "adjust_quantity": ["resource_type", "id", "mode", "amount", "reason"],
     "flag": ["type", "id", "reason"],

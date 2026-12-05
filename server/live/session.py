@@ -144,22 +144,33 @@ class LiveSession:
             return False
         self._last_input = asyncio.get_running_loop().time()
         self._model_busy = True
-        await self._session.send_realtime_input(text=text)
+        try:
+            await self._session.send_realtime_input(text=text)
+        except Exception as e:
+            log.warning("text not sent: %r", e)
+            self._model_busy = False
+            return False
         return True
 
     async def send_audio(self, data: bytes) -> None:
         """16 kHz 16-bit mono PCM from the mic holder. Dropped if not live."""
         if not self.live:
             return
-        await self._session.send_realtime_input(
-            audio=types.Blob(data=data, mime_type=AUDIO_IN_MIME)
-        )
+        try:
+            await self._session.send_realtime_input(
+                audio=types.Blob(data=data, mime_type=AUDIO_IN_MIME)
+            )
+        except Exception as e:  # connection dropping; _run reconnects
+            log.debug("audio frame dropped: %r", e)
 
     async def pause_audio(self) -> None:
         """Mic muted: tell Live the audio stream has paused."""
         if not self.live:
             return
-        await self._session.send_realtime_input(audio_stream_end=True)
+        try:
+            await self._session.send_realtime_input(audio_stream_end=True)
+        except Exception as e:
+            log.debug("audio_stream_end dropped: %r", e)
 
     # ---- connection and reconnect ----------------------------------------
 
@@ -317,6 +328,7 @@ class LiveSession:
     async def _content(self, content: types.LiveServerContent) -> None:
         if content.interrupted:
             await self.emit({"type": "interrupted"})
+            await self._finish("ally")
         if content.model_turn and content.model_turn.parts:
             self._model_busy = True
             for part in content.model_turn.parts:

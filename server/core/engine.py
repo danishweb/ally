@@ -209,6 +209,59 @@ def list_entities(pack_id: str, type_name: str, filt: dict[str, Any] | None = No
     return _result(True, "done", say, {"items": rows, "total": total}, [])
 
 
+def _amount(resource: dict[str, Any]) -> str:
+    quantity = resource.get("quantity", 0)
+    shown = f"{quantity:g}" if isinstance(quantity, (int, float)) else str(quantity)
+    unit = resource.get("unit") or ""
+    return f"{shown} {unit}".strip()
+
+
+def _resource_public(resource: dict[str, Any]) -> dict[str, Any]:
+    return {"id": resource["id"], "name": resource.get("name", resource["id"]), "quantity": resource.get("quantity", 0), "unit": resource.get("unit", "")}
+
+
+def list_resources(pack_id: str, resource_type: str, ident: Any = None, limit: int = 8) -> dict[str, Any]:
+    """Read only: how much is left of one resource, or the lowest ones first."""
+    state = STATE[pack_id]
+    if ident not in (None, ""):
+        found = _find_resources(state, resource_type, ident)
+        if not found:
+            return _result(False, "unknown_id", f"I don't track {ident}.", {}, [])
+    else:
+        found = sorted(
+            (item for item in state["resources"].values() if item.get("type") == resource_type),
+            key=lambda item: (item.get("quantity", 0), str(item.get("name", ""))),
+        )
+    rows = [_resource_public(item) for item in found[:limit]]
+    if not rows:
+        return _result(True, "done", "Nothing tracked.", {"items": [], "total": 0}, [])
+    say = ". ".join(f"{row['name']} {_amount(item)}" for row, item in zip(rows, found)) + "."
+    return _result(True, "done", say, {"items": rows, "total": len(found)}, [])
+
+
+def get_requirements(pack_id: str, type_name: str, ident: Any) -> dict[str, Any]:
+    """Read only: which resources one item needs, with how much of each is left."""
+    state = STATE[pack_id]
+    spec = _type_spec(state["pack"], type_name)
+    if spec is None:
+        return _result(False, "unknown_type", "I don't track that.", {}, [])
+    found = _find_entities(state, spec, ident)
+    if not found:
+        return _result(False, "unknown_id", f"There is no {spec['label']} {ident}.", {}, [])
+    if len(found) > 1:
+        return _result(False, "ambiguous", "Which one?", {}, [])
+    entity = found[0]
+    shown = entity["fields"].get("name", entity["id"])
+    needs = []
+    for need in entity.get("requires") or []:
+        resource = state["resources"].get(need) or {"id": need, "name": need, "quantity": 0, "unit": ""}
+        needs.append((_resource_public(resource), resource))
+    if not needs:
+        return _result(True, "done", f"I don't have a list of what {shown} needs.", {"id": entity["id"], "needs": []}, [])
+    say = f"{shown} needs " + ", ".join(f"{row['name']} ({_amount(item)} left)" for row, item in needs) + "."
+    return _result(True, "done", say, {"id": entity["id"], "needs": [row for row, _ in needs]}, [])
+
+
 def set_status(pack_id: str, type_name: str, ident: Any, status: str) -> dict[str, Any]:
     state = STATE[pack_id]
     pack = state["pack"]
@@ -552,6 +605,10 @@ def _dispatch(pack_id: str, primitive: str, merged: dict[str, Any]) -> dict[str,
         if "status_in" in merged:
             filt["status_in"] = merged["status_in"]
         return list_entities(pack_id, merged["type"], filt, int(merged.get("limit", 5)))
+    if primitive == "list_resources":
+        return list_resources(pack_id, merged["resource_type"], merged.get("id"), int(merged.get("limit", 8)))
+    if primitive == "get_requirements":
+        return get_requirements(pack_id, merged["type"], merged["id"])
     if primitive == "set_status":
         return set_status(pack_id, merged["type"], merged["id"], merged["status"])
     if primitive == "adjust_quantity":

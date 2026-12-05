@@ -77,7 +77,10 @@ async def ws(socket: WebSocket) -> None:
                 break
             data = frame.get("bytes")
             if data is not None:
-                await hub.audio(socket, data)
+                try:
+                    await hub.audio(socket, data)
+                except Exception:  # never let one audio frame end the socket (and the session)
+                    log.debug("audio frame failed", exc_info=True)
                 continue
             text = frame.get("text")
             if text is None:

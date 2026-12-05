@@ -132,6 +132,7 @@ export function App() {
     e.preventDefault();
     const text = typed.trim();
     if (!text) return;
+    player.current.unlock(); // typing may start a session; let Ally's reply be heard
     send({ type: 'text_input', text });
     setTyped('');
   };
