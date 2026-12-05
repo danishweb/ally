@@ -35,6 +35,17 @@ tools:
     description: List open job cards, most urgent first. Use to find a job number from a vehicle name.
     primitive: list_entities
     fixed: { type: job_card, status_in: [waiting, in_progress] }
+  - name: check_parts
+    description: >-
+      Read how many of a part are left, e.g. "kitne brake pads bache", "what parts are low". Leave the part out to get the lowest ones first. Answer from this, never guess.
+    primitive: list_resources
+    fixed: { resource_type: part }
+    params:
+      part:
+        maps_to: id
+        type: string
+        required: false
+        description: Which part. Leave out for the lowest ones first.
   - name: close_job
     description: Mark a job done when the mechanic says the work is finished.
     primitive: set_status

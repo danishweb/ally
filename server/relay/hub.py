@@ -178,8 +178,28 @@ class Hub:
             asyncio.create_task(self._summary())
         elif kind == "text_input":
             text = (msg.get("text") or "").strip()
-            if text and not await self.live.send_text(text):
-                await self._send(
-                    socket,
-                    {"type": "error", "code": "not_live", "message": "Press Start first."},
-                )
+            if not text:
+                return
+            if not self.live.running:
+                # Typing works without the mic: start a session for it.
+                if not self._allowed(socket):
+                    await self._deny(socket)
+                    return
+                if self.mic_holder is None:
+                    self.mic_holder = socket  # so Ally's spoken reply reaches this screen
+                await self.live.start()
+            asyncio.create_task(self._text_when_live(socket, text))
+
+    async def _text_when_live(self, socket: WebSocket, text: str) -> None:
+        """Send a typed line once the session is live (it may be connecting or reconnecting)."""
+        for _ in range(60):  # up to ~15 s
+            if self.live.live:
+                if await self.live.send_text(text):
+                    return
+            elif not self.live.running:
+                break
+            await asyncio.sleep(0.25)
+        await self._send(
+            socket,
+            {"type": "error", "code": "not_live", "message": "Ally isn't connected. Try again."},
+        )

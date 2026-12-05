@@ -56,6 +56,28 @@ tools:
       List pending orders, most urgent first. Use for "what's next" and to find an order number from a dish name.
     primitive: list_entities
     fixed: { type: order, status_in: [new, cooking] }
+  - name: check_stock
+    description: >-
+      Read how much of an ingredient is left, e.g. "kitna paneer bacha", "how much butter do we have", "what is running low". Leave the ingredient out to get the lowest ones first. Answer from this, never guess.
+    primitive: list_resources
+    fixed: { resource_type: ingredient }
+    params:
+      ingredient:
+        maps_to: id
+        type: string
+        required: false
+        description: Which ingredient. Leave out for the lowest ones first.
+  - name: dish_ingredients
+    description: >-
+      Read which ingredients a dish uses and how much of each is left, e.g. "what goes in paneer tikka", "recipe of dal makhani", "can we make butter chicken". It knows the ingredient list only, not cooking steps or amounts per plate; say so if asked for steps.
+    primitive: get_requirements
+    fixed: { type: dish }
+    params:
+      dish:
+        maps_to: id
+        type: string
+        required: true
+        description: Which dish.
   - name: mark_ready
     description: >-
       Mark one order ready. If the cook names a dish, find the order number first. If two orders match, or the quantity said is less than the order's, ask.
