@@ -2,10 +2,13 @@
 
 import asyncio
 import copy
+import json
 import math
+import os
 import random
 from datetime import datetime, timedelta
 from typing import Any, Callable
+from urllib.parse import quote
 
 from server.packs.load import PackError, load_dir
 from server.store.memory import MemoryStore
@@ -64,6 +67,7 @@ def build_state(pack: dict[str, Any], clock: Callable[[], datetime]) -> dict[str
         item["id"] = str(item["id"])
         item["aliases"] = [str(alias) for alias in item.get("aliases") or [item["name"]]]
         item["quantity"] = item["quantity"]
+        item["usual"] = item["quantity"]
         resources[item["id"]] = item
     entities = []
     for raw in pack["seed"].get("entities") or []:
@@ -554,7 +558,162 @@ def _dispatch(pack_id: str, primitive: str, merged: dict[str, Any]) -> dict[str,
         return adjust_quantity(pack_id, merged["resource_type"], merged["id"], merged["mode"], merged["amount"], merged["reason"])
     if primitive == "flag":
         return flag(pack_id, merged["type"], merged["id"], merged["reason"], merged.get("note"))
+    if primitive == "draft_message":
+        return draft_message(pack_id, str(merged["recipient"]), str(merged["purpose"]), str(merged["body"]))
     return _result(False, "bad_argument", "I can't do that yet.", {}, [])
+
+
+def draft_message(pack_id: str, recipient: str, purpose: str, body: str) -> dict[str, Any]:
+    state = STATE[pack_id]
+    draft = next(
+        (
+            item
+            for item in state["drafts"]
+            if item["recipient"] == recipient and item["purpose"] == purpose and item["state"] == "pending"
+        ),
+        None,
+    )
+    if draft is None:
+        numbers = [int(item["id"]) for item in state["drafts"] if str(item["id"]).isdigit()]
+        draft = {"id": str(max(numbers or [0]) + 1), "recipient": recipient, "purpose": purpose, "state": "pending"}
+        state["drafts"].append(draft)
+    draft["body"] = body
+    draft.pop("share_url", None)
+    STORE.save_draft(pack_id, draft)
+    _emit_drafts()
+    return _result(True, "done", "I drafted the message. Please check it and approve it on screen.", {"id": draft["id"]}, [f"draft-{draft['id']}"])
+
+
+def approve_draft(draft_id: str) -> dict[str, Any]:
+    return _set_draft(draft_id, "approved")
+
+
+def dismiss_draft(draft_id: str) -> dict[str, Any]:
+    return _set_draft(draft_id, "dismissed")
+
+
+def _set_draft(draft_id: str, status: str) -> dict[str, Any]:
+    state = STATE[_active()]
+    draft = next((item for item in state["drafts"] if str(item["id"]) == str(draft_id)), None)
+    if draft is not None:
+        draft["state"] = status
+        if status == "approved":
+            draft["share_url"] = "https://wa.me/?text=" + quote(draft.get("body") or "", safe="")
+        STORE.save_draft(state["pack"]["id"], draft)
+        _emit_drafts()
+    return get_drafts()
+
+
+def _emit_drafts() -> None:
+    message = get_drafts()
+    for callback in list(_DRAFT_CALLBACKS):
+        callback(message)
+
+
+def summary_facts(pack_id: str | None = None) -> dict[str, Any]:
+    pack_id = pack_id or _active()
+    state = STATE[pack_id]
+    counts: dict[str, dict[str, int]] = {}
+    for entity in state["entities"]:
+        spec = _type_spec(state["pack"], entity["type"]) or {}
+        bucket = counts.setdefault(spec.get("label", entity["type"]), {})
+        bucket[entity["status"]] = bucket.get(entity["status"], 0) + 1
+    changes = []
+    for event in STORE.events.get(pack_id, []):
+        if event.get("primitive") != "adjust_quantity":
+            continue
+        before = float(event["before"]["quantity"])
+        after = float(event["after"]["quantity"])
+        type_name, _, ident = str(event["target"]).partition("-")
+        resource = state["resources"].get(ident) or {}
+        changes.append(
+            {
+                "name": resource.get("name", ident),
+                "unit": resource.get("unit", ""),
+                "reason": event.get("reason"),
+                "amount": _plain_num(before - after),
+            }
+        )
+    stock = []
+    for resource in state["resources"].values():
+        usual = float(resource.get("usual", resource["quantity"]))
+        current = float(resource["quantity"])
+        stock.append(
+            {
+                "name": resource["name"],
+                "unit": resource.get("unit", ""),
+                "usual": _plain_num(usual),
+                "current": _plain_num(current),
+                "gap": _plain_num(max(0, usual - current)),
+            }
+        )
+    stock.sort(key=lambda item: item["name"])
+    return {"counts_by_status": counts, "changes": changes, "stock": stock}
+
+
+async def run_summary() -> dict[str, Any]:
+    pack_id = _active()
+    state = STATE[pack_id]
+    pack = state["pack"]
+    try:
+        facts = summary_facts(pack_id)
+        text = await asyncio.to_thread(_complete_summary, pack, facts)
+        data = json.loads(text)
+        spec = (pack.get("summary") or {}).get("drafts") or {}
+        body = data.get(spec.get("from_field")) if spec else None
+        if isinstance(body, str) and body.strip():
+            draft_message(pack_id, str(spec.get("recipient")), str(spec.get("purpose")), body.strip())
+        when = state["clock"]().date().isoformat()
+        STORE.save_summary(pack_id, when, data)
+        return {"type": "summary", "state": "done", "sections": _summary_sections(pack, data)}
+    except Exception as exc:
+        return {"type": "summary", "state": "error", "sections": [], "message": str(exc)[:200]}
+
+
+def _summary_sections(pack: dict[str, Any], data: dict[str, Any]) -> list[dict[str, Any]]:
+    sections = []
+    for spec in (pack.get("summary") or {}).get("sections") or []:
+        value = data.get(spec.get("field"))
+        if value is None:
+            value = ""
+        sections.append({"title": spec.get("title", spec.get("field")), "kind": "table" if isinstance(value, list) else "text", "value": value})
+    return sections
+
+
+def _complete_summary(pack: dict[str, Any], facts: dict[str, Any]) -> str:
+    from google import genai
+    from google.genai import types
+
+    key = os.environ.get("GEMINI_API_KEY")
+    if not key:
+        raise RuntimeError("Summary needs GEMINI_API_KEY.")
+    summary = pack["summary"]
+    buy = [
+        {"name": item["name"], "amount": item["gap"], "unit": item["unit"]}
+        for item in facts["stock"]
+        if item["gap"]
+    ]
+    prompt = summary["prompt"] + "\n\nUse only this data. Buy amounts must equal the gaps.\n" + json.dumps({"facts": facts, "buy": buy})
+    client = genai.Client(api_key=key, http_options={"api_version": "v1beta"})
+    response = client.models.generate_content(
+        model=os.environ.get("SUMMARY_MODEL", "gemini-3.5-flash-lite"),
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            thinking_config=types.ThinkingConfig(thinking_level="MINIMAL"),
+            response_mime_type="application/json",
+            response_json_schema=summary.get("output") or {"type": "object"},
+        ),
+    )
+    if not response.text:
+        raise RuntimeError("The summary came back empty.")
+    return response.text
+
+
+def _plain_num(value: float) -> int | float:
+    number = float(value)
+    if number.is_integer():
+        return int(number)
+    return round(number, 4)
 
 
 def _merge_args(tool: dict[str, Any], args: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:

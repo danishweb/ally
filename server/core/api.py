@@ -68,17 +68,17 @@ def get_drafts() -> dict[str, Any]:
 
 def approve_draft(draft_id: str) -> dict[str, Any]:
     """Return a `drafts` message."""
-    raise NotImplementedError
+    return engine.approve_draft(draft_id)
 
 
 def dismiss_draft(draft_id: str) -> dict[str, Any]:
     """Return a `drafts` message."""
-    raise NotImplementedError
+    return engine.dismiss_draft(draft_id)
 
 
 async def run_summary() -> dict[str, Any]:
     """Return a `summary` message."""
-    raise NotImplementedError
+    return await engine.run_summary()
 
 
 def reset_demo() -> dict[str, Any]:
