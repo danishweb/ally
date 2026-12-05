@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -13,6 +14,8 @@ if os.environ.get("FAKE_CORE") == "1":
     from server.relay import fake_core as core
 else:
     from server.core import api as core
+
+from server.relay.hub import Hub
 
 log = logging.getLogger("ally")
 logging.basicConfig(level=logging.INFO)
@@ -27,7 +30,16 @@ PLACEHOLDER = """<!doctype html>
 <p>WebSocket: <code>/ws</code> &middot; Health: <a href="/healthz">/healthz</a></p>
 </body></html>"""
 
-app = FastAPI()
+hub = Hub(core)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    await hub.start()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 
 
 @app.get("/healthz")
@@ -46,6 +58,7 @@ def index():
 @app.websocket("/ws")
 async def ws(socket: WebSocket) -> None:
     await socket.accept()
+    await hub.connect(socket)
     try:
         while True:
             frame = await socket.receive()
@@ -61,15 +74,11 @@ async def ws(socket: WebSocket) -> None:
                     {"type": "error", "code": "bad_json", "message": "Not JSON."}
                 )
                 continue
-            if msg.get("type") == "hello":
-                await socket.send_json(core.get_pack())
-                await socket.send_json(
-                    {"type": "session", "state": "idle", "you_have_mic": False}
-                )
-                await socket.send_json(core.get_board())
-                await socket.send_json(core.get_drafts())
+            await hub.handle(socket, msg)
     except WebSocketDisconnect:
         pass
+    finally:
+        await hub.disconnect(socket)
 
 
 # Built web assets (JS, CSS). Declared last so the routes above win.

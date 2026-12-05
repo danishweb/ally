@@ -49,18 +49,43 @@ _callbacks: dict[str, list[Callable]] = {
 def get_session_setup(pack_id: str) -> dict[str, Any]:
     return {
         "instruction": "You are Ally, a hands-free helper. Keep replies short.",
-        "tools": [],
+        "tools": [
+            {
+                "name": "set_value",
+                "description": "Set the value of a named item on the board. "
+                "Call this whenever the user says an item changed or ran out.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "name": {"type": "string", "description": "Item name"},
+                        "value": {"type": "number", "description": "New value"},
+                    },
+                    "required": ["name", "value"],
+                },
+                "behavior": "BLOCKING",
+            }
+        ],
         "greeting": "Greet the user in one short line.",
     }
 
 
+_rev_bump = 0
+
+
 def run_tool(name: str, args: dict[str, Any], call_id: str) -> dict[str, Any]:
+    # Pretend the board changed so the relay path can be seen end to end.
+    global _rev_bump
+    _rev_bump += 1
+    board = get_board()
+    board["rev"] += _rev_bump
+    for callback in _callbacks["board"]:
+        callback(board)
     return {
         "ok": True,
         "code": "ok",
-        "say": f"Fake core ran {name}.",
+        "say": f"Done: {name} {dict(args)}.",
         "data": dict(args),
-        "changed": False,
+        "changed": True,
     }
 
 
