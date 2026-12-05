@@ -17,6 +17,9 @@ log = logging.getLogger("ally.live")
 MODEL = os.environ.get("LIVE_MODEL", "gemini-4-live")
 
 Emit = Callable[[dict[str, Any]], Awaitable[None]]
+EmitAudio = Callable[[bytes], Awaitable[None]]
+
+AUDIO_IN_MIME = "audio/pcm;rate=16000"
 
 
 def _client() -> genai.Client:
@@ -36,9 +39,10 @@ def _declarations(tools: list[dict[str, Any]]) -> list[types.FunctionDeclaration
 
 
 class LiveSession:
-    def __init__(self, core: Any, emit: Emit) -> None:
+    def __init__(self, core: Any, emit: Emit, emit_audio: EmitAudio) -> None:
         self.core = core
         self.emit = emit
+        self.emit_audio = emit_audio
         self.state = "idle"
         self.handle: str | None = None  # latest resumption handle
         self._session: Any = None
@@ -98,6 +102,20 @@ class LiveSession:
         await self._session.send_realtime_input(text=text)
         return True
 
+    async def send_audio(self, data: bytes) -> None:
+        """16 kHz 16-bit mono PCM from the mic holder. Dropped if not live."""
+        if not self._session or self.state != "live":
+            return
+        await self._session.send_realtime_input(
+            audio=types.Blob(data=data, mime_type=AUDIO_IN_MIME)
+        )
+
+    async def pause_audio(self) -> None:
+        """Mic muted: tell Live the audio stream has paused."""
+        if not self._session or self.state != "live":
+            return
+        await self._session.send_realtime_input(audio_stream_end=True)
+
     # ---- internals -----------------------------------------------------
 
     async def _run(self) -> None:
@@ -151,6 +169,12 @@ class LiveSession:
         content = msg.server_content
         if not content:
             return
+        if content.interrupted:
+            await self.emit({"type": "interrupted"})
+        if content.model_turn and content.model_turn.parts:
+            for part in content.model_turn.parts:
+                if part.inline_data and part.inline_data.data:
+                    await self.emit_audio(part.inline_data.data)  # 24 kHz PCM
         if content.input_transcription and content.input_transcription.text:
             self._user_text += content.input_transcription.text
             await self.emit(

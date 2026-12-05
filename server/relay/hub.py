@@ -16,7 +16,7 @@ class Hub:
         self.core = core
         self.clients: set[WebSocket] = set()
         self.mic_holder: WebSocket | None = None
-        self.live = LiveSession(core, self._from_live)
+        self.live = LiveSession(core, self._from_live, self._audio_to_holder)
         self._queue: asyncio.Queue | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
 
@@ -68,6 +68,19 @@ class Hub:
                 msg["message"] = message
             await self._send(socket, msg)
 
+    async def _audio_to_holder(self, data: bytes) -> None:
+        socket = self.mic_holder
+        if socket is None:
+            return
+        try:
+            await socket.send_bytes(data)
+        except Exception:
+            self.clients.discard(socket)
+
+    async def audio(self, socket: WebSocket, data: bytes) -> None:
+        if socket is self.mic_holder:
+            await self.live.send_audio(data)
+
     async def _from_live(self, msg: dict[str, Any]) -> None:
         if msg["type"] == "session":
             if msg["state"] in ("idle", "error"):
@@ -104,6 +117,9 @@ class Hub:
             if socket is self.mic_holder:
                 self.mic_holder = None
                 await self.live.stop()
+        elif kind == "audio_pause":
+            if socket is self.mic_holder:
+                await self.live.pause_audio()
         elif kind == "text_input":
             text = (msg.get("text") or "").strip()
             if text and not await self.live.send_text(text):

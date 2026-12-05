@@ -64,9 +64,13 @@ async def ws(socket: WebSocket) -> None:
             frame = await socket.receive()
             if frame["type"] == "websocket.disconnect":
                 break
+            data = frame.get("bytes")
+            if data is not None:
+                await hub.audio(socket, data)
+                continue
             text = frame.get("text")
             if text is None:
-                continue  # binary audio: handled in a later step
+                continue
             try:
                 msg = json.loads(text)
             except json.JSONDecodeError:
