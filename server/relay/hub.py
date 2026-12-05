@@ -29,12 +29,15 @@ class Hub:
         self._loop = asyncio.get_running_loop()
         self._queue = asyncio.Queue()
         self.live.attach()
-        try:
-            self.core.on_board_changed(self._post)
-            self.core.on_drafts_changed(self._post)
-            self.core.on_activity(self._post)
-        except NotImplementedError:
-            log.warning("core callbacks not implemented yet")
+        for register in (
+            self.core.on_board_changed,
+            self.core.on_drafts_changed,
+            self.core.on_activity,
+        ):
+            try:
+                register(self._post)
+            except NotImplementedError:
+                log.warning("%s not implemented yet", register.__name__)
         asyncio.create_task(self._pump())
 
     def _post(self, msg: dict[str, Any]) -> None:

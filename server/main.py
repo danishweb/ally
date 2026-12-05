@@ -81,7 +81,17 @@ async def ws(socket: WebSocket) -> None:
                     {"type": "error", "code": "bad_json", "message": "Not JSON."}
                 )
                 continue
-            await hub.handle(socket, msg)
+            try:
+                await hub.handle(socket, msg)
+            except NotImplementedError:
+                await socket.send_json(
+                    {"type": "error", "code": "not_ready", "message": "Not built yet."}
+                )
+            except Exception as e:
+                log.exception("message %s failed", msg.get("type"))
+                await socket.send_json(
+                    {"type": "error", "code": "server_error", "message": str(e)[:200]}
+                )
     except WebSocketDisconnect:
         pass
     finally:
