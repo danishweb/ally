@@ -39,6 +39,9 @@ function Chip({ label, color }: { label: string; color: Row['color'] }) {
   return label ? <span className={`chip c-${color}`}><i />{label}</span> : null;
 }
 
+/** Changed rows get a new key per rev so their flash replays; others keep theirs (and scroll stays put). */
+const rk = (row: Row, rev: number) => (row.changed ? `${row.id}@${rev}` : row.id);
+
 function cls(row: Row, base: string) {
   return `${base} c-${row.color}${row.changed ? ' changed' : ''}`;
 }
@@ -99,24 +102,24 @@ function RowItem({ list, row, now }: { list: List; row: Row; now: number }) {
   );
 }
 
-function Rows({ list, rows, now }: { list: List; rows: Row[]; now: number }) {
+function Rows({ list, rows, now, rev }: { list: List; rows: Row[]; now: number; rev: number }) {
   if (list.style === 'cards') {
-    return <div className="grid">{rows.map(r => <Card key={r.id} list={list} row={r} now={now} />)}</div>;
+    return <div className="grid">{rows.map(r => <Card key={rk(r, rev)} list={list} row={r} now={now} />)}</div>;
   }
-  return <div className="rows">{rows.map(r => <RowItem key={r.id} list={list} row={r} now={now} />)}</div>;
+  return <div className="rows">{rows.map(r => <RowItem key={rk(r, rev)} list={list} row={r} now={now} />)}</div>;
 }
 
-function ListView({ list, now }: { list: List; now: number }) {
+function ListView({ list, now, rev }: { list: List; now: number; rev: number }) {
   const [first, ...rest] = list.rows;
   const hl = list.highlight_first && first;
   return (
     <section className={`list area-${list.area}`}>
       {hl && <>
         <h2>{list.highlight_first}</h2>
-        <Highlight list={list} row={first} now={now} />
+        <Highlight key={rk(first, rev)} list={list} row={first} now={now} />
       </>}
       <h2>{list.title}<span className="count">{hl ? rest.length : list.rows.length}</span></h2>
-      <Rows list={list} rows={hl ? rest : list.rows} now={now} />
+      <Rows list={list} rows={hl ? rest : list.rows} now={now} rev={rev} />
       {!list.rows.length && <p className="empty">—</p>}
     </section>
   );
@@ -125,13 +128,12 @@ function ListView({ list, now }: { list: List; now: number }) {
 export function Board({ board, now }: { board: BoardMsg; now: number }) {
   const main = board.lists.filter(l => l.area !== 'side');
   const side = board.lists.filter(l => l.area === 'side');
-  // key on rev so 'changed' highlights replay on every new snapshot.
   return (
-    <div className="board" key={board.rev}>
-      <div className="main">{main.map(l => <ListView key={l.key} list={l} now={now} />)}</div>
+    <div className="board">
+      <div className="main">{main.map(l => <ListView key={l.key} list={l} now={now} rev={board.rev} />)}</div>
       {side.length > 0 && (
         <aside className="side">
-          {side.map(l => <ListView key={l.key} list={l} now={now} />)}
+          {side.map(l => <ListView key={l.key} list={l} now={now} rev={board.rev} />)}
         </aside>
       )}
     </div>
