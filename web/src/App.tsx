@@ -13,10 +13,8 @@ const MIC = 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0
 const STOP = 'M7 7h10v10H7z';
 const MUTE = 'M3 3l18 18M9 9v3a3 3 0 0 0 5.1 2.1M15 9.3V6a3 3 0 0 0-5.7-1.3M5 11a7 7 0 0 0 11.4 5.4M19 11a7 7 0 0 1-.6 2.8M12 18v3';
 const HAND = 'M8 13V5a1.5 1.5 0 0 1 3 0v6m0-7a1.5 1.5 0 0 1 3 0v7m0-5a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L3 14a1.5 1.5 0 0 1 2.5-1.6L8 15';
-const RESET = 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5';
 const INFO = 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01';
 const SEND = 'M5 12h14M13 6l6 6-6 6';
-const KEYS = 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10';
 const USER = 'M20 21a8 8 0 0 0-16 0M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8z';
 
 const ERRORS: Record<string, string> = {
@@ -47,7 +45,6 @@ export function App() {
   const [muted, setMuted] = useState(false);
   const [typed, setTyped] = useState('');
   const [held, setHeld] = useState(false);
-  const [showType, setShowType] = useState(false);
   const wantPtt = useRef(false); // finger still down? (mic start is async)
   const gate = useRef({ mode: null as 'open' | 'ptt' | null, muted: false, held: false });
   const stopMic = useRef<(() => void) | null>(null);
@@ -133,7 +130,7 @@ export function App() {
   const p = pill(connected, session, mode !== null);
   const footer = line.user || line.ally
     ? <>{line.user && <span className="you">“{line.user}”</span>}{line.ally && <span className="ally">{line.ally}</span>}</>
-    : activity[0]?.text || <span className="muted">Press Start and talk, or type a line.</span>;
+    : activity[0]?.text || <span className="muted">Tap the mic and talk, or type a line.</span>;
 
   if (view === 'owner') {
     return <Owner pack={pack} summary={summary} drafts={drafts} send={send} onBack={() => setView('board')} />;
@@ -153,7 +150,6 @@ export function App() {
           {pack?.banner && <div className="banner">{pack.banner}</div>}
         </div>
         <nav className="controls" aria-label="Board">
-          <button className="ghost" onClick={() => send({ type: 'reset_demo' })} aria-label="Reset"><Icon d={RESET} /><span className="lbl">Reset</span></button>
           <button className="ghost" onClick={() => setView('owner')} aria-label="Owner"><Icon d={USER} /><span className="lbl">Owner</span></button>
           <a className="button ghost" href={`${import.meta.env.BASE_URL}about.html`} aria-label="About"><Icon d={INFO} /><span className="lbl">About</span></a>
           {demo && pack && pack.available.length > 1 && (
@@ -172,32 +168,31 @@ export function App() {
         <ul className="strip">{activity.map((a, i) => <li key={i}><span className="mono">{hhmm(a.at)}</span> {a.text}</li>)}</ul>
       )}
 
-      {/* Glass island: transcript + voice controls, always within thumb reach */}
+      {/* Gemini-style island: transcript caption above one slim pill */}
       <footer className={`island${live ? ' live' : ''}${held ? ' held' : ''}${muted ? ' muted' : ''}`}>
-        <div className="glow" aria-hidden="true" />
         <div className="said" aria-live="polite">{footer}</div>
-        {showType && (
-          <form onSubmit={submitText} className="type">
-            <input autoFocus value={typed} onChange={e => setTyped(e.target.value)} placeholder="Type a line…" aria-label="Type a line" />
-            <button className="send" type="submit" aria-label="Send"><Icon d={SEND} /></button>
-          </form>
-        )}
-        <div className="dock">
-          <button className="round" onClick={toggleMute} disabled={mode !== 'open'} aria-pressed={muted} aria-label={muted ? 'Unmute' : 'Mute'}>
-            <Icon d={muted ? MIC : MUTE} /><span className="cap">{muted ? 'Unmute' : 'Mute'}</span>
-          </button>
-          {live
-            ? <button className="mic on" onClick={stop}><span className="wave" aria-hidden="true"><i /><i /><i /><i /><i /></span>Stop</button>
-            : <button className="mic" onClick={() => void start('open')}><Icon d={MIC} />Start</button>}
+        <form className="pill-bar" onSubmit={submitText}>
+          <div className="glow" aria-hidden="true" />
           <button
-            className={`round${held ? ' held' : ''}`} aria-pressed={held} title="Or hold Space" aria-label="Hold to talk"
+            type="button" className={`ib${held ? ' on' : ''}`} aria-pressed={held} aria-label="Hold to talk" title="Hold to talk (or hold Space)"
             disabled={mode === 'open'}
             onPointerDown={() => void pttDown()} onPointerUp={pttUp} onPointerLeave={pttUp} onPointerCancel={pttUp}
-          ><Icon d={HAND} /><span className="cap">{held ? 'Talking' : 'Hold'}</span></button>
-          <button className="round" onClick={() => setShowType(v => !v)} aria-pressed={showType} aria-label="Type instead">
-            <Icon d={KEYS} /><span className="cap">Type</span>
-          </button>
-        </div>
+          ><Icon d={HAND} /></button>
+          <input
+            value={typed} onChange={e => setTyped(e.target.value)} aria-label="Type a line"
+            placeholder={held ? 'Listening while you hold…' : live ? (muted ? 'Muted — type or unmute' : 'Listening… or type') : 'Ask Ally'}
+          />
+          {live && mode === 'open' && (
+            <button type="button" className={`ib${muted ? ' on' : ''}`} onClick={toggleMute} aria-pressed={muted} aria-label={muted ? 'Unmute' : 'Mute'} title={muted ? 'Unmute' : 'Mute'}>
+              <Icon d={muted ? MIC : MUTE} />
+            </button>
+          )}
+          {typed.trim()
+            ? <button type="submit" className="go send" aria-label="Send"><Icon d={SEND} /></button>
+            : live
+              ? <button type="button" className="go on" onClick={stop} aria-label="Stop"><span className="wave" aria-hidden="true"><i /><i /><i /><i /></span></button>
+              : <button type="button" className="go" onClick={() => void start('open')} aria-label="Start"><Icon d={MIC} /></button>}
+        </form>
       </footer>
     </div>
   );
