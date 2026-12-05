@@ -81,7 +81,18 @@ def build_state(pack: dict[str, Any], clock: Callable[[], datetime]) -> dict[str
                 "updated_at": now.isoformat(timespec="seconds"),
             }
         )
-    return {"pack": pack, "resources": resources, "entities": entities, "clock": clock}
+    return {
+        "pack": pack,
+        "resources": resources,
+        "entities": entities,
+        "clock": clock,
+        "rev": 1,
+        "changed": set(),
+        "calls": {},
+        "recent": [],
+        "tool": None,
+        "call_id": None,
+    }
 
 
 def _resolve_time(value: Any, now: datetime) -> Any:
@@ -227,13 +238,13 @@ def set_status(pack_id: str, type_name: str, ident: Any, status: str) -> dict[st
         {
             "at": entity["updated_at"],
             "actor": "voice",
-            "tool": None,
+            "tool": state.get("tool"),
             "primitive": "set_status",
             "target": f"{type_name}-{entity['id']}",
             "before": {"status": before},
             "after": {"status": status},
             "reason": None,
-            "call_id": None,
+            "call_id": state.get("call_id"),
         },
     )
     target = f"{type_name}-{entity['id']}"
@@ -315,5 +326,425 @@ def _result(ok: bool, code: str, say: str, data: dict[str, Any], changed: list[s
     return {"ok": ok, "code": code, "say": say, "data": data, "changed": changed}
 
 
+ACTIVE = ""
+_BOARD_CALLBACKS: list[Callable[[dict[str, Any]], None]] = []
+
+
+def _active() -> str:
+    if ACTIVE in STATE:
+        return ACTIVE
+    return next(iter(STATE))
+
+
+def adjust_quantity(pack_id: str, resource_type: str, ident: Any, mode: str, amount: Any, reason: str) -> dict[str, Any]:
+    state = STATE[pack_id]
+    if mode not in ("set", "increase", "decrease"):
+        return _result(False, "bad_argument", "I can't change it that way.", {}, [])
+    try:
+        number = float(amount)
+    except (TypeError, ValueError):
+        return _result(False, "bad_argument", "Tell me how much.", {}, [])
+    if number < 0:
+        return _result(False, "bad_argument", "The amount has to be zero or more.", {}, [])
+    found = _find_resources(state, resource_type, ident)
+    if not found:
+        names = [item["name"] for item in state["resources"].values() if item.get("type") == resource_type]
+        hint = " or ".join(names[:2])
+        say = f"I don't track that. Did you mean {hint}?" if hint else "I don't track that."
+        return _result(False, "unknown_id", say, {}, [])
+    if len(found) > 1:
+        return _result(False, "ambiguous", "Which one?", {}, [])
+    resource = found[0]
+    before = float(resource["quantity"])
+    if mode == "set":
+        after = number
+    elif mode == "increase":
+        after = before + number
+    else:
+        after = before - number
+    floored = after < 0
+    if floored:
+        after = 0
+    if after == before and not floored:
+        return _result(True, "no_change", f"{resource['name']} is still { _num(after) }.", {"id": resource["id"]}, [])
+    resource["quantity"] = after
+    STORE.save_resource(pack_id, resource)
+    _event(state, pack_id, "adjust_quantity", f"{resource_type}-{resource['id']}", {"quantity": before}, {"quantity": after}, reason)
+    changed = [f"{resource_type}-{resource['id']}"]
+    paused: list[str] = []
+    blocked: list[tuple[str, str]] = []
+    if before > 0 and after == 0:
+        paused, blocked = _on_zero(state, pack_id, resource)
+        changed += paused + [f"{type_name}-{ident}" for type_name, ident in blocked]
+    elif before <= 0 and after > 0:
+        cleared = _restock(state, pack_id, resource)
+        changed += cleared
+    if floored:
+        say = f"Only {_num(before)} {resource['unit']} of {resource['name']} was left, so it is now zero."
+        code = "floored"
+    elif after == 0:
+        say = f"{resource['name']} is zero."
+        code = "done"
+    else:
+        say = f"{resource['name']} is now {_num(after)} {resource['unit']}."
+        code = "done"
+    if paused:
+        say += " I paused " + _and([_entity_name(state, target) for target in paused]) + "."
+    if blocked:
+        label = _type_spec(state["pack"], blocked[0][0])["label"]
+        ids = _and([item[1] for item in blocked])
+        word = label + "s" if len(blocked) > 1 and not label.endswith("s") else label
+        say += f" {word} {ids} are blocked." if len(blocked) > 1 else f" {label} {ids} is blocked."
+    return _result(True, code, say, {"id": resource["id"], "quantity": after}, changed)
+
+
+def run_tool(name: str, args: dict[str, Any] | None, call_id: str) -> dict[str, Any]:
+    try:
+        return _run_tool(name, dict(args or {}), str(call_id))
+    except Exception:
+        return _result(False, "bad_argument", "I couldn't do that.", {}, [])
+
+
+def _run_tool(name: str, args: dict[str, Any], call_id: str) -> dict[str, Any]:
+    pack_id = _active()
+    state = STATE[pack_id]
+    if call_id and call_id in state["calls"]:
+        return copy.deepcopy(state["calls"][call_id])
+    key = (name, _stable(args))
+    now = state["clock"]()
+    for tool_name, arg_key, at, stored in reversed(state["recent"]):
+        if tool_name == name and arg_key == key[1] and (now - at).total_seconds() <= 5:
+            return copy.deepcopy(stored)
+    tool = next((item for item in state["pack"]["tools"] if item["name"] == name), None)
+    if tool is None:
+        return _remember(state, call_id, key, now, _result(False, "unknown_tool", "I can't do that.", {}, []))
+    merged, error = _merge_args(tool, args)
+    if error:
+        return _remember(state, call_id, key, now, error)
+    state["tool"] = name
+    state["call_id"] = call_id
+    result = _dispatch(pack_id, tool["primitive"], merged)
+    if result["changed"]:
+        state["changed"] = set(result["changed"])
+        state["rev"] += 1
+        board = get_board()
+        for callback in list(_BOARD_CALLBACKS):
+            callback(board)
+    return _remember(state, call_id, key, now, result)
+
+
+def get_pack() -> dict[str, Any]:
+    pack = PACKS[_active()]
+    message = {"type": "pack", "id": pack["id"], "title": pack["title"], "available": list_packs()}
+    if pack.get("banner"):
+        message["banner"] = pack["banner"]
+    return message
+
+
+def get_board() -> dict[str, Any]:
+    state = STATE[_active()]
+    pack = state["pack"]
+    lists = []
+    for listing in pack["board"]["lists"]:
+        source = listing["source"]
+        rows = _board_rows(state, listing)
+        item = {
+            "key": listing["key"],
+            "title": listing["title"],
+            "area": listing.get("area", "main"),
+            "style": listing.get("style", "rows"),
+            "columns": [_column(column) for column in listing.get("columns") or []],
+            "rows": rows,
+        }
+        if listing.get("highlight_first"):
+            item["highlight_first"] = listing["highlight_first"]
+        lists.append(item)
+    return {"type": "board", "rev": state["rev"], "lists": lists}
+
+
+def on_board_changed(callback: Callable[[dict[str, Any]], None]) -> None:
+    _BOARD_CALLBACKS.append(callback)
+
+
+def get_drafts() -> dict[str, Any]:
+    return {"type": "drafts", "items": []}
+
+
+def _dispatch(pack_id: str, primitive: str, merged: dict[str, Any]) -> dict[str, Any]:
+    if primitive == "list_entities":
+        filt = dict(merged.get("filter") or {})
+        if "status_in" in merged:
+            filt["status_in"] = merged["status_in"]
+        return list_entities(pack_id, merged["type"], filt, int(merged.get("limit", 5)))
+    if primitive == "set_status":
+        return set_status(pack_id, merged["type"], merged["id"], merged["status"])
+    if primitive == "adjust_quantity":
+        return adjust_quantity(pack_id, merged["resource_type"], merged["id"], merged["mode"], merged["amount"], merged["reason"])
+    return _result(False, "bad_argument", "I can't do that yet.", {}, [])
+
+
+def _merge_args(tool: dict[str, Any], args: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    params = tool.get("params") or {}
+    if any(key not in params for key in args):
+        return {}, _result(False, "bad_argument", "That detail is not one I can use.", {}, [])
+    merged = dict(tool.get("fixed") or {})
+    for pname, spec in params.items():
+        if pname not in args:
+            if spec.get("required", True):
+                return {}, _result(False, "bad_argument", f"I need {pname.replace('_', ' ')}.", {}, [])
+            continue
+        value = args[pname]
+        kind = spec.get("type")
+        if kind == "integer" and (isinstance(value, bool) or not isinstance(value, (int, float)) or float(value) != int(value)):
+            return {}, _result(False, "bad_argument", f"{pname.replace('_', ' ')} needs to be a whole number.", {}, [])
+        if kind == "number" and (isinstance(value, bool) or not isinstance(value, (int, float))):
+            return {}, _result(False, "bad_argument", f"{pname.replace('_', ' ')} needs to be a number.", {}, [])
+        if kind == "integer":
+            value = int(value)
+        merged[spec["maps_to"]] = value
+    return merged, None
+
+
+def _find_resources(state: dict[str, Any], resource_type: str, ident: Any) -> list[dict[str, Any]]:
+    want = str(ident).casefold()
+    exact = []
+    aliases = []
+    for resource in state["resources"].values():
+        if resource.get("type") != resource_type:
+            continue
+        if str(resource["id"]).casefold() == want:
+            exact.append(resource)
+        elif any(str(alias).casefold() == want for alias in resource.get("aliases") or []):
+            aliases.append(resource)
+    return exact or aliases
+
+
+def _on_zero(state: dict[str, Any], pack_id: str, resource: dict[str, Any]) -> tuple[list[str], list[tuple[str, str]]]:
+    paused = []
+    blocked = []
+    for rule in state["pack"].get("dependencies") or []:
+        if rule.get("resource_type") != resource.get("type"):
+            continue
+        on_zero = rule.get("on_zero") or {}
+        touched = []
+        for entity in state["entities"]:
+            if entity["type"] != rule.get("from") or resource["id"] not in entity["requires"]:
+                continue
+            status = on_zero.get("set_status")
+            if status and entity["status"] != status:
+                before = entity["status"]
+                entity["status"] = status
+                entity["updated_at"] = state["clock"]().isoformat(timespec="seconds")
+                STORE.save_entity(pack_id, entity)
+                target = f"{entity['type']}-{entity['id']}"
+                _event(state, pack_id, "set_status", target, {"status": before}, {"status": status}, "zero")
+                paused.append(target)
+            touched.append(entity["id"])
+        also = rule.get("also_flag") or {}
+        if not also:
+            continue
+        for entity in state["entities"]:
+            if entity["type"] != also.get("type"):
+                continue
+            if str(entity["fields"].get(also.get("ref_field"))) not in touched:
+                continue
+            if also.get("while_status") and entity["status"] not in also["while_status"]:
+                continue
+            reason = str(also.get("reason"))
+            if reason in entity["flags"]:
+                continue
+            entity["flags"].append(reason)
+            entity["updated_at"] = state["clock"]().isoformat(timespec="seconds")
+            STORE.save_entity(pack_id, entity)
+            _event(state, pack_id, "flag", f"{entity['type']}-{entity['id']}", {"flags": []}, {"flags": [reason]}, reason)
+            blocked.append((entity["type"], entity["id"]))
+    return paused, blocked
+
+
+def _restock(state: dict[str, Any], pack_id: str, resource: dict[str, Any]) -> list[str]:
+    cleared = []
+    for rule in state["pack"].get("dependencies") or []:
+        if rule.get("resource_type") != resource.get("type"):
+            continue
+        also = rule.get("also_flag") or {}
+        if not also:
+            continue
+        ready = set()
+        for entity in state["entities"]:
+            if entity["type"] != rule.get("from") or resource["id"] not in entity["requires"]:
+                continue
+            if all(state["resources"].get(need, {}).get("quantity", 0) > 0 for need in entity["requires"]):
+                ready.add(entity["id"])
+        reason = str(also.get("reason"))
+        for entity in state["entities"]:
+            if entity["type"] != also.get("type") or reason not in entity["flags"]:
+                continue
+            if str(entity["fields"].get(also.get("ref_field"))) not in ready:
+                continue
+            before = list(entity["flags"])
+            entity["flags"] = [flag for flag in entity["flags"] if flag != reason]
+            STORE.save_entity(pack_id, entity)
+            _event(state, pack_id, "flag", f"{entity['type']}-{entity['id']}", {"flags": before}, {"flags": list(entity["flags"])}, None)
+            cleared.append(f"{entity['type']}-{entity['id']}")
+    return cleared
+
+
+def _board_rows(state: dict[str, Any], listing: dict[str, Any]) -> list[dict[str, Any]]:
+    source = listing["source"]
+    columns = listing.get("columns") or []
+    if source["kind"] == "resource":
+        rows = [item for item in state["resources"].values() if item.get("type") == source["type"]]
+        rows.sort(key=lambda item: (float(item["quantity"]), item["id"]))
+        return [_resource_row(state, listing, item, columns) for item in rows]
+    spec = _type_spec(state["pack"], source["type"])
+    rows = [entity for entity in state["entities"] if entity["type"] == source["type"]]
+    if source.get("status_in"):
+        rows = [entity for entity in rows if entity["status"] in source["status_in"]]
+    rows.sort(key=lambda entity: _board_rank(entity, spec, source))
+    return [_entity_row(state, listing, entity, columns) for entity in rows]
+
+
+def _board_rank(entity: dict[str, Any], spec: dict[str, Any], source: dict[str, Any]) -> tuple:
+    first = source.get("status_first") or []
+    last = source.get("status_last") or []
+    if entity["status"] in first:
+        group = first.index(entity["status"])
+    elif entity["status"] in last:
+        group = 100 + last.index(entity["status"])
+    elif "delayed" in entity["flags"]:
+        group = 10
+    elif "blocked" in entity["flags"]:
+        group = 30
+    else:
+        group = 20
+    return (group,) + _rank(entity, spec)
+
+
+def _entity_row(state: dict[str, Any], listing: dict[str, Any], entity: dict[str, Any], columns: list[dict[str, Any]]) -> dict[str, Any]:
+    cells = {}
+    for column in columns:
+        field = column["field"]
+        if field == "id":
+            value = entity["id"]
+        elif field == "status":
+            value = entity["flags"][0] if entity["flags"] and column.get("slot") == "status" else entity["status"]
+        else:
+            value = entity["fields"].get(field, "")
+            spec = _type_spec(state["pack"], entity["type"])
+            fspec = (spec.get("fields") or {}).get(field) or {}
+            if fspec.get("type") == "ref":
+                value = _ref_name(state, fspec.get("ref_type"), value)
+        cells[field] = _cell(column, value, entity["fields"] | {"id": entity["id"], "status": entity["status"], "unit": ""})
+    return _row(entity["id"], _entity_color(listing, entity), entity["status"], entity["flags"], cells, f"{entity['type']}-{entity['id']}" in state["changed"])
+
+
+def _resource_row(state: dict[str, Any], listing: dict[str, Any], resource: dict[str, Any], columns: list[dict[str, Any]]) -> dict[str, Any]:
+    cells = {}
+    values = {"id": resource["id"], "name": resource["name"], "quantity": resource["quantity"], "unit": resource["unit"]}
+    for column in columns:
+        cells[column["field"]] = _cell(column, values.get(column["field"], ""), values)
+    low = resource.get("low_at")
+    quantity = float(resource["quantity"])
+    if quantity <= 0:
+        color = "red"
+    elif low is not None and quantity <= float(low):
+        color = "amber"
+    else:
+        color = "blue"
+    target = f"{resource.get('type')}-{resource['id']}"
+    return _row(resource["id"], color, "", [], cells, target in state["changed"])
+
+
+def _cell(column: dict[str, Any], value: Any, values: dict[str, Any]) -> str:
+    shown = _num(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else str(value)
+    template = column.get("text")
+    if not template:
+        return shown
+    data = {key: (_num(item) if isinstance(item, (int, float)) and not isinstance(item, bool) else item) for key, item in values.items()}
+    data[column["field"]] = shown
+    try:
+        return template.format(**data)
+    except (KeyError, IndexError, ValueError):
+        return shown
+
+
+def _row(ident: str, color: str, status: str, flags: list[str], cells: dict[str, str], changed: bool) -> dict[str, Any]:
+    return {"id": ident, "color": color, "status": status, "flags": list(flags), "cells": cells, "changed": changed}
+
+
+def _column(column: dict[str, Any]) -> dict[str, Any]:
+    item = {"key": column["field"], "label": column.get("label", column["field"]), "slot": column.get("slot", "value")}
+    if column.get("format"):
+        item["format"] = column["format"]
+    return item
+
+
+def _entity_color(listing: dict[str, Any], entity: dict[str, Any]) -> str:
+    flag_colors = listing.get("flag_colors") or {}
+    for flag in ("delayed", "blocked", "needs_approval"):
+        if flag in entity["flags"] and flag in flag_colors:
+            return flag_colors[flag]
+    return (listing.get("colors") or {}).get(entity["status"], "blue")
+
+
+def _ref_name(state: dict[str, Any], type_name: str, ident: Any) -> str:
+    for entity in state["entities"]:
+        if entity["type"] == type_name and entity["id"] == str(ident):
+            return str(entity["fields"].get("name", entity["id"]))
+    return str(ident)
+
+
+def _entity_name(state: dict[str, Any], target: str) -> str:
+    type_name, _, ident = target.partition("-")
+    for entity in state["entities"]:
+        if entity["type"] == type_name and entity["id"] == ident:
+            return str(entity["fields"].get("name", entity["id"]))
+    return ident
+
+
+def _event(state: dict[str, Any], pack_id: str, primitive: str, target: str, before: dict, after: dict, reason: Any) -> None:
+    STORE.append_event(
+        pack_id,
+        {
+            "at": state["clock"]().isoformat(timespec="seconds"),
+            "actor": "voice",
+            "tool": state.get("tool"),
+            "primitive": primitive,
+            "target": target,
+            "before": before,
+            "after": after,
+            "reason": reason,
+            "call_id": state.get("call_id"),
+        },
+    )
+
+
+def _remember(state: dict[str, Any], call_id: str, key: tuple, now: datetime, result: dict[str, Any]) -> dict[str, Any]:
+    stored = copy.deepcopy(result)
+    if call_id:
+        state["calls"][call_id] = stored
+    state["recent"].append((key[0], key[1], now, stored))
+    return copy.deepcopy(stored)
+
+
+def _stable(args: dict[str, Any]) -> str:
+    return str(sorted((key, str(value)) for key, value in args.items()))
+
+
+def _and(parts: list[str]) -> str:
+    if len(parts) <= 1:
+        return parts[0] if parts else ""
+    return ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def _num(value: Any) -> str:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return str(value)
+    if float(value).is_integer():
+        return str(int(value))
+    return str(value)
+
+
 for _pack_id in list(PACKS):
     reload(_pack_id)
+ACTIVE = next(iter(PACKS), "")

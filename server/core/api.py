@@ -20,7 +20,7 @@ def get_session_setup(pack_id: str) -> dict[str, Any]:
 
 def run_tool(name: str, args: dict[str, Any], call_id: str) -> dict[str, Any]:
     """Return {ok, code, say, data, changed}."""
-    raise NotImplementedError
+    return engine.run_tool(name, args, call_id)
 
 
 def state_recap() -> str:
@@ -53,17 +53,17 @@ def switch_pack(pack_id: str) -> dict[str, Any]:
 
 def get_pack() -> dict[str, Any]:
     """Return the `pack` message for the active pack."""
-    raise NotImplementedError
+    return engine.get_pack()
 
 
 def get_board() -> dict[str, Any]:
     """Return a `board` message."""
-    raise NotImplementedError
+    return engine.get_board()
 
 
 def get_drafts() -> dict[str, Any]:
     """Return a `drafts` message."""
-    raise NotImplementedError
+    return engine.get_drafts()
 
 
 def approve_draft(draft_id: str) -> dict[str, Any]:
@@ -88,7 +88,7 @@ def reset_demo() -> dict[str, Any]:
 
 def on_board_changed(callback: Callable[[dict[str, Any]], None]) -> None:
     """Register a callback that receives each new `board` message."""
-    raise NotImplementedError
+    engine.on_board_changed(callback)
 
 
 def on_drafts_changed(callback: Callable[[dict[str, Any]], None]) -> None:
