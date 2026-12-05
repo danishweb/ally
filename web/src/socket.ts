@@ -34,6 +34,8 @@ export function useAlly(onAudio: (b: ArrayBuffer) => void, onInterrupt: () => vo
   const cb = useRef({ onAudio, onInterrupt });
   cb.current = { onAudio, onInterrupt };
   const fake = useRef<((m: ClientMsg) => void) | null>(null);
+  const allyText = useRef(''); // latest full ally text from the server
+  const cut = useRef(''); // prefix spoken before an interruption, hidden from the line
 
   const handle = useCallback((m: ServerMsg) => {
     switch (m.type) {
@@ -44,11 +46,19 @@ export function useAlly(onAudio: (b: ArrayBuffer) => void, onInterrupt: () => vo
       case 'summary': setSummary(m); break;
       case 'activity': setActivity(a => [m, ...a].slice(0, 5)); break;
       case 'error': setError(m); break;
-      case 'interrupted': cb.current.onInterrupt(); break;
-      case 'transcript':
-        // A new user turn starts a fresh line; partials replace, they don't append.
-        setLine(l => m.who === 'user' ? { user: m.text, ally: '' } : { ...l, ally: m.text });
+      case 'interrupted':
+        cb.current.onInterrupt();
+        cut.current = allyText.current; // the server keeps appending after a cut-off reply
         break;
+      case 'transcript': {
+        // A new user turn starts a fresh line; partials replace, they don't append.
+        if (m.who === 'user') { setLine({ user: m.text, ally: '' }); break; }
+        allyText.current = m.text;
+        const text = cut.current && m.text.startsWith(cut.current) ? m.text.slice(cut.current.length).trimStart() : m.text;
+        if (m.final) cut.current = '';
+        setLine(l => ({ ...l, ally: text }));
+        break;
+      }
     }
   }, []);
 

@@ -45,7 +45,7 @@ export function Owner({ pack, summary, drafts, send, onBack }: {
           <button onClick={() => send({ type: 'run_summary' })} disabled={summary?.state === 'working'}>Day so far</button>
         </div>
         <div className="orow">
-          <span className="head-line"><span className="logo" aria-hidden="true">A</span><span className="brand">Ally</span></span>
+          <span className="head-line"><span className="logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 2.5 22 21h-4.6L12 10.6 6.6 21H2z" fill="currentColor"/><circle cx="12" cy="17.2" r="1.9" fill="currentColor"/></svg></span><span className="brand">Ally</span></span>
           <span className="muted">{pack?.title}</span>
         </div>
       </header>
